@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Đọc</string>
+    <string name="service_name">Đọc: nút đọc to</string>
+    <string name="service_desc">Hiện một nút nổi nhỏ. Chạm để đọc to nội dung bài viết trên màn hình (bỏ tên, menu, số đếm). Giữ nút rồi chạm vào một bài để chỉ đọc bài đó. App không có quyền mạng: chữ đọc được không rời khỏi máy.</string>
+</resources>
