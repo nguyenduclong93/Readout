@@ -63,11 +63,27 @@ object Speaker {
     fun voice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("voice", "google") ?: "google"
     fun geminiKey(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gkey", "") ?: ""
     fun geminiVoice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gvoice", "Algieba") ?: "Algieba"
+    fun localPack(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("pack", "st3") ?: "st3"
+    fun localSid(ctx: Context): Int = ctx.getSharedPreferences(PREFS, 0).getInt("sid", 0)
     fun lastError(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gerr", "") ?: ""
 
     /** Đọc lần lượt các đoạn; đoạn mới thay cho đoạn đang đọc. */
     fun speak(parts: List<String>) {
+        GeminiVoice.stop(); LocalVoice.stop()
         val a = app
+        val lp = a?.let { LocalVoice.pack(localPack(it)) }
+        if (a != null && voice(a) == "local" && lp != null && LocalVoice.installed(a, lp)) {
+            usingGemini = true
+            tts?.stop()
+            setSpeaking(true)
+            LocalVoice.speak(a, lp, localSid(a), rate(a), parts,
+                onDone = { setSpeaking(false) },
+                onFail = { rest, err ->
+                    a.getSharedPreferences(PREFS, 0).edit().putString("gerr", err).apply()
+                    speakLocal(rest)
+                })
+            return
+        }
         if (a != null && voice(a) == "gemini" && geminiKey(a).isNotBlank()) {
             usingGemini = true
             tts?.stop()
@@ -107,6 +123,7 @@ object Speaker {
 
     fun stop() {
         GeminiVoice.stop()
+        LocalVoice.stop()
         tts?.stop()
         setSpeaking(false)
     }

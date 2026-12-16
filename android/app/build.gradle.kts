@@ -14,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = vCode
         versionName = "1.$vCode"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
         create("release") {
@@ -42,5 +43,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Thư viện đọc giọng offline sherpa-onnx (Apache-2.0), tải lúc build: xem .github/workflows/android.yml
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    implementation("org.apache.commons:commons-compress:1.27.1")
     testImplementation("junit:junit:4.13.2")
 }

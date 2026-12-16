@@ -1,1 +1,7 @@
-# Dịch vụ trợ năng được hệ thống gọi theo tên lớp trong manifest (R8 tự giữ).
+# sherpa-onnx: mã C++ đọc các trường cấu hình theo tên qua JNI, không được đổi tên/xoá.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.brotli.**
+-dontwarn org.tukaani.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.objectweb.asm.**

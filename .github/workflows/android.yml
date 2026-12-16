@@ -20,6 +20,11 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
+      - name: Tải thư viện giọng offline sherpa-onnx
+        run: |
+          mkdir -p android/app/libs
+          curl -fsSL -o android/app/libs/sherpa-onnx-2.0.4.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+          echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  android/app/libs/sherpa-onnx-2.0.4.aar" | sha256sum -c -
       - name: Kiểm thử bộ lọc nội dung
         run: gradle -p android testDebugUnitTest --no-daemon
       - name: Khoá ký

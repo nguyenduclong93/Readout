@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var col: LinearLayout
     private var update: Updater.Info? = null
     private var updating = false
+    private var scroller: ScrollView? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -144,46 +145,26 @@ class MainActivity : Activity() {
             val v = Speaker.voice(this)
             c.addView(text("Giọng đọc", 18f, bold = true))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
-            listOf("google" to "Google\ntrong máy", "gemini" to "Gemini\nAlgieba").forEach { (id, name) ->
-                val sel = v == id
-                row.addView(TextView(this).apply {
-                    text = name; textSize = 15f; gravity = Gravity.CENTER
-                    setTextColor(if (sel) Color.WHITE else ink)
-                    background = GradientDrawable().apply {
-                        setColor(if (sel) teal else 0xFFEEF2F5.toInt()); cornerRadius = dp(12).toFloat()
+            listOf("google" to "Google\ntrong máy", "local" to "Tải về máy\nmiễn phí", "gemini" to "Gemini\nAlgieba").forEach { (id, name) ->
+                row.addView(chip(name, v == id, dp(56)) {
+                    prefs().edit().putString("voice", id).putString("gerr", "").apply()
+                    render()
+                    val ok = when (id) {
+                        "gemini" -> Speaker.geminiKey(this).isNotBlank()
+                        "local" -> LocalVoice.pack(Speaker.localPack(this))?.let { LocalVoice.installed(this, it) } == true
+                        else -> true
                     }
-                    minHeight = dp(56)
-                    layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
-                    setOnClickListener {
-                        getSharedPreferences("doc", 0).edit().putString("voice", id).putString("gerr", "").apply()
-                        render(); if (id == "google" || Speaker.geminiKey(this@MainActivity).isNotBlank()) sample()
-                    }
+                    if (ok) sample()
                 })
             }
             c.addView(row)
-            if (v == "google") {
-                c.addView(text("Miễn phí, không cần mạng, đọc ngay.", 13f, 0xFF5B6B7B.toInt()).apply { setPadding(0, dp(10), 0, 0) })
-            } else {
-                c.addView(text("Giọng tự nhiên hơn. Cần mạng; mỗi đoạn đọc được gửi lên Google để tạo giọng (khoảng vài trăm đồng mỗi phút nghe nếu dùng khoá trả phí). Mất mạng hoặc lỗi thì tự chuyển sang giọng trong máy.", 13f, 0xFF5B6B7B.toInt()).apply { setPadding(0, dp(10), 0, 0) })
-                val key = EditText(this).apply {
-                    hint = "Dán khoá Gemini API"
-                    setText(Speaker.geminiKey(this@MainActivity))
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    textSize = 15f
-                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
-                }
-                c.addView(key)
-                c.addView(button("Lưu khoá và nghe thử", teal) {
-                    getSharedPreferences("doc", 0).edit().putString("gkey", key.text.toString().trim()).putString("gerr", "").apply()
-                    render(); sample()
-                })
-                c.addView(button("Mở trang lấy khoá (Google AI Studio)", Color.WHITE) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
-                })
-                c.addView(text("Khoá chỉ lưu trong máy này.", 12f, 0xFF8A97A5.toInt()).apply { setPadding(0, dp(8), 0, 0) })
-                val err = Speaker.lastError(this)
-                if (err.isNotBlank()) c.addView(text("Lần trước Gemini lỗi, đã đọc bằng giọng trong máy: $err", 12f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(8), 0, 0) })
+            when (v) {
+                "google" -> c.addView(note("Có sẵn trong máy, miễn phí, đọc ngay."))
+                "local" -> localVoices(c)
+                else -> geminiBox(c)
             }
+            val err = Speaker.lastError(this)
+            if (err.isNotBlank() && v != "google") c.addView(text("Lần trước giọng này lỗi, đã đọc bằng giọng Google: $err", 12f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(8), 0, 0) })
             col.addView(c)
         }
 
@@ -236,7 +217,96 @@ class MainActivity : Activity() {
         val wrap = FrameLayout(this).apply {
             addView(col, FrameLayout.LayoutParams(minOf(MATCH_PARENT.let { resources.displayMetrics.widthPixels }, dp(560)), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(wrap) })
+        val keepY = scroller?.scrollY ?: 0
+        val sv = ScrollView(this).apply { setBackgroundColor(bg); addView(wrap) }
+        scroller = sv
+        setContentView(sv)
+        sv.post { sv.scrollTo(0, keepY) }
+    }
+
+    private fun prefs() = getSharedPreferences("doc", 0)
+
+    private fun note(s: String) = text(s, 13f, 0xFF5B6B7B.toInt()).apply { setPadding(0, dp(10), 0, 0) }
+
+    private fun chip(name: String, sel: Boolean, h: Int, onClick: () -> Unit) = TextView(this).apply {
+        text = name; textSize = 15f; gravity = Gravity.CENTER
+        setTextColor(if (sel) Color.WHITE else ink)
+        background = GradientDrawable().apply { setColor(if (sel) teal else 0xFFEEF2F5.toInt()); cornerRadius = dp(12).toFloat() }
+        minHeight = h
+        layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        setOnClickListener { onClick() }
+    }
+
+    /** Danh sách bộ giọng tải về máy: tải, chọn, chọn người đọc, xoá. */
+    private fun localVoices(c: LinearLayout) {
+        c.addView(note("Giọng mã nguồn mở, tải một lần rồi đọc không cần mạng, miễn phí mãi. Nên tải qua Wi-Fi."))
+        val cur = Speaker.localPack(this)
+        for (p in LocalVoice.PACKS) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                val selected = cur == p.id && LocalVoice.installed(this@MainActivity, p)
+                background = GradientDrawable().apply {
+                    setColor(if (selected) 0xFFE6F5F2.toInt() else 0xFFF7F9FA.toInt()); cornerRadius = dp(14).toFloat()
+                    if (selected) setStroke(dp(2), teal)
+                }
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+            }
+            box.addView(text(p.name, 16f, bold = true))
+            box.addView(text("${p.desc} · ${p.sizeMb} MB", 13f, 0xFF5B6B7B.toInt()))
+            val prog = LocalVoice.progress[p.id]
+            when {
+                prog != null && prog in 0..99 -> box.addView(text("Đang tải… $prog%", 14f, teal, true).apply { setPadding(0, dp(8), 0, 0) })
+                LocalVoice.installed(this, p) -> {
+                    if (cur != p.id) box.addView(button("Dùng giọng này", teal) {
+                        prefs().edit().putString("pack", p.id).putInt("sid", 0).putString("gerr", "").apply(); render(); sample()
+                    })
+                    else if (p.speakers > 1) {
+                        box.addView(text("Người đọc (chạm để nghe):", 13f).apply { setPadding(0, dp(8), 0, dp(4)) })
+                        val sid = Speaker.localSid(this)
+                        var line: LinearLayout? = null
+                        for (k in 0 until p.speakers) {
+                            if (k % 5 == 0) { line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }; box.addView(line) }
+                            line!!.addView(chip("${k + 1}", k == sid, dp(44)) {
+                                prefs().edit().putInt("sid", k).apply(); render(); sample()
+                            })
+                        }
+                    }
+                    box.addView(TextView(this).apply {
+                        text = "Xoá bộ giọng"; textSize = 13f; setTextColor(0xFF8A97A5.toInt()); setPadding(0, dp(10), 0, 0)
+                        setOnClickListener { LocalVoice.delete(this@MainActivity, p); render() }
+                    })
+                }
+                else -> {
+                    if (prog == -1) box.addView(text("Tải chưa được, thử lại.", 13f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+                    box.addView(button("Tải ${p.sizeMb} MB", Color.WHITE) {
+                        prefs().edit().putString("pack", p.id).putInt("sid", 0).apply()
+                        LocalVoice.download(this, p) { runOnUiThread { render() } }
+                    })
+                }
+            }
+            c.addView(box)
+        }
+    }
+
+    private fun geminiBox(c: LinearLayout) {
+        c.addView(note("Giọng Google Gemini. Cần mạng và khoá; khoá miễn phí bị giới hạn số lượt mỗi ngày và Google được dùng nội dung gửi lên. Lỗi hoặc mất mạng thì tự đọc bằng giọng Google trong máy."))
+        val key = EditText(this).apply {
+            hint = "Dán khoá Gemini API"
+            setText(Speaker.geminiKey(this@MainActivity))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 15f
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+        }
+        c.addView(key)
+        c.addView(button("Lưu khoá và nghe thử", teal) {
+            prefs().edit().putString("gkey", key.text.toString().trim()).putString("gerr", "").apply()
+            render(); sample()
+        })
+        c.addView(button("Mở trang lấy khoá (Google AI Studio)", Color.WHITE) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+        })
+        c.addView(text("Khoá chỉ lưu trong máy này.", 12f, 0xFF8A97A5.toInt()).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     private fun abs(f: Float) = if (f < 0) -f else f
