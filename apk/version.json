@@ -1,6 +1,6 @@
 {
- "versionCode": 6,
- "versionName": "1.6",
- "sha256": "653fc6a333bda497919b296777fd0d7676ea80a2bd966d19658ab9aedc76ac5d",
- "notes": "Giọng tải về máy miễn phí (Supertonic 3, Piper), bản ký chính"
+ "versionCode": 7,
+ "versionName": "1.7",
+ "sha256": "3773c61214385f02c344e498252a480bf2ac215e52a5437cbff2f4a2e068e1a8",
+ "notes": "Chế độ chọn một bài: thêm dòng hướng dẫn, bỏ phủ vàng"
 }
