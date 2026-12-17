@@ -66,7 +66,7 @@ object ContentFilter {
     private val HASHTAGS_ONLY = Regex("^([#@][\\p{L}\\p{N}_.]+\\s*)+$")
     private val IG_USER_PREFIX = Regex("^[a-z0-9._]{3,30}\\s+")
     private val SEE_MORE_TAIL = Regex(
-        "\\s*(…|\\.\\.\\.)?\\s*(xem thêm|see more|thêm|more|xem bản dịch|see translation)\\s*$",
+        "(\\s*(…|\\.\\.\\.)\\s*(thêm|more))$|\\s*(…|\\.\\.\\.)?\\s*(xem thêm|see more|xem bản dịch|see translation)\\s*$",
         RegexOption.IGNORE_CASE,
     )
     private val SPACES = Regex("\\s+")
@@ -88,31 +88,39 @@ object ContentFilter {
         return ws.isNotEmpty() && ws.all { it.first().isUpperCase() || it.first().isDigit() }
     }
 
-    /** Một đoạn có phải là phần giao diện (tên, nút, số đếm, giờ...) chứ không phải nội dung? */
-    fun isJunk(raw: String, clickable: Boolean = false): Boolean {
+    /** Chắc chắn là giao diện: chữ nút/menu, số đếm, giờ đăng, mô tả ảnh, link, hashtag. */
+    fun isUi(raw: String): Boolean {
         val s = norm(raw)
-        if (s.length < 2) return true
-        val low = s.lowercase()
-        if (low in UI_WORDS) return true
+        if (s.length < 2 || words(s) == 0) return true
+        if (s.lowercase() in UI_WORDS) return true
         if (COUNT.matches(s) || TIME.matches(s) || DATE.matches(s)) return true
         if (IMAGE_ALT.containsMatchIn(s)) return true
-        if (URL.matches(s) || HASHTAGS_ONLY.matches(s)) return true
+        return URL.matches(s) || HASHTAGS_ONLY.matches(s)
+    }
+
+    /** Một khối ngắn đứng riêng có phải là giao diện (tên, nút, tiêu đề tab...) không? */
+    fun isJunk(raw: String, clickable: Boolean = false): Boolean {
+        val s = norm(raw)
+        if (isUi(s)) return true
         val w = words(s)
-        if (w == 0) return true
-        if (clickable && w < 6) return true
-        if (w < 5 && !(w >= 2 && endsLikeSentence(s))) return true
-        if (w <= 7 && looksLikeName(s)) return true
+        if (clickable && w < 4 && !endsLikeSentence(s)) return true
+        if (w < 3 && !endsLikeSentence(s)) return true
+        if (w <= 6 && looksLikeName(s)) return true
         return false
     }
 
     /** Tách một khối chữ thành các đoạn sạch. Bỏ đoạn rác ở hai đầu chuỗi nối bằng dấu phẩy. */
     fun clean(raw: String, clickable: Boolean = false): List<String> {
         val out = ArrayList<String>()
-        for (piece in raw.split(SPLIT)) {
+        val pieces = raw.split(SPLIT)
+        // Khối đủ dài là bài viết: dòng ngắn bên trong ("Đẹp quá", "Hôm nay, trời mưa") vẫn là nội dung.
+        val body = words(raw) >= 12 && pieces.count { !isUi(it) } >= 1
+        for (piece in pieces) {
             var line = norm(piece)
             if (line.isEmpty()) continue
             line = line.replace(SEE_MORE_TAIL, "").trim()
-            line = trimEdges(line)
+            // Facebook gộp "Tên, giờ, Công khai, bài, Thích, Bình luận": có từ 2 mẩu giao diện thì cắt rác hai đầu.
+            if (line.split(", ").count { isUi(it) } >= 2) line = trimEdges(line)
             if (line.isEmpty()) continue
             // Chú thích Instagram bắt đầu bằng tên tài khoản không dấu (vd "ten.tai_khoan Hôm nay...")
             if (words(line) > 5) {
@@ -122,7 +130,7 @@ object ContentFilter {
                     if (tok.any { it == '.' || it == '_' || it.isDigit() }) line = line.substring(m.value.length)
                 }
             }
-            if (!isJunk(line, clickable)) out.add(line)
+            if (if (body) !isUi(line) else !isJunk(line, clickable)) out.add(line)
         }
         return out
     }
@@ -144,6 +152,14 @@ object ContentFilter {
      * Khối nằm ngoài [area] (nếu có) bị bỏ. Đoạn trùng hoặc nằm trong đoạn dài hơn chỉ đọc một lần.
      */
     fun pick(blocks: List<Block>, area: Block? = null): List<String> {
+        val strict = pickWith(blocks, area) { b -> clean(b.text, b.clickable) }
+        if (strict.isNotEmpty()) return strict
+        return pickWith(blocks, area) { b ->
+            b.text.split(SPLIT).map { norm(it) }.filter { it.isNotEmpty() && !isUi(it) && words(it) >= 2 }
+        }
+    }
+
+    private fun pickWith(blocks: List<Block>, area: Block?, segOf: (Block) -> List<String>): List<String> {
         val inside = if (area == null) blocks else blocks.filter {
             val cx = (it.left + it.right) / 2
             val cy = (it.top + it.bottom) / 2
@@ -151,7 +167,7 @@ object ContentFilter {
         }
         val ordered = inside.sortedWith(compareBy({ it.top }, { it.left }))
         val segs = ArrayList<String>()
-        for (b in ordered) segs.addAll(clean(b.text, b.clickable))
+        for (b in ordered) segs.addAll(segOf(b))
         val keys = segs.map { key(it) }
         val keep = ArrayList<String>()
         val seen = HashSet<String>()

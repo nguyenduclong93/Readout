@@ -307,25 +307,54 @@ class ReaderService : AccessibilityService() {
     private fun collect(): List<Block> {
         val blocks = ArrayList<Block>()
         val r = Rect()
+        fun textOf(n: AccessibilityNodeInfo): String? =
+            if (n.isEditable || n.isPassword) null
+            else n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
-            if (n == null || depth > 60) return
+            // Trang web và Facebook lồng rất sâu: giới hạn cũ 60 tầng làm rơi cả bài.
+            if (n == null || depth > 300) return
             if (!n.isVisibleToUser) return
-            val t = n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()
-            if (!t.isNullOrBlank() && !n.isEditable && !n.isPassword) {
+            val t = textOf(n)
+            if (t != null) {
                 n.getBoundsInScreen(r)
                 blocks.add(Block(t, r.left, r.top, r.right, r.bottom, n.isClickable))
             }
-            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+            // Đoạn văn trên web bị cắt thành nhiều mẩu nhỏ (chữ thường + link + chữ đậm):
+            // gộp các mẩu lá liền nhau của cùng một khung thành một câu, để bộ lọc không bỏ từng mẩu ngắn.
+            val leaves = ArrayList<String>()
+            var lt = Int.MAX_VALUE; var ll = Int.MAX_VALUE; var lr = 0; var lb = 0
+            fun flush() {
+                if (leaves.size >= 2) blocks.add(Block(leaves.joinToString(" "), ll, lt, lr, lb, false))
+                else if (leaves.size == 1) blocks.add(Block(leaves[0], ll, lt, lr, lb, lastLeafClickable))
+                leaves.clear(); lt = Int.MAX_VALUE; ll = Int.MAX_VALUE; lr = 0; lb = 0
+            }
+            for (i in 0 until n.childCount) {
+                val c = n.getChild(i) ?: continue
+                if (t == null && c.childCount == 0 && c.isVisibleToUser) {
+                    val ct = textOf(c)
+                    if (ct != null) {
+                        c.getBoundsInScreen(r)
+                        leaves.add(ct.trim()); lastLeafClickable = c.isClickable
+                        lt = minOf(lt, r.top); ll = minOf(ll, r.left); lr = maxOf(lr, r.right); lb = maxOf(lb, r.bottom)
+                        continue
+                    }
+                }
+                flush()
+                walk(c, depth + 1)
+            }
+            flush()
         }
         for (root in appRoots()) walk(root, 0)
         return blocks
     }
 
+    private var lastLeafClickable = false
+
     /** Đoạn chữ đang được bôi chọn (nếu có). */
     private fun selectedText(): String? {
         var found: String? = null
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
-            if (n == null || found != null || depth > 60) return
+            if (n == null || found != null || depth > 300) return
             val s = n.textSelectionStart; val e = n.textSelectionEnd
             val t = n.text
             if (t != null && s >= 0 && e > s && e <= t.length) { found = t.subSequence(s, e).toString(); return }
@@ -339,7 +368,7 @@ class ReaderService : AccessibilityService() {
     private fun expandSeeMore(): Boolean {
         var clicked = false
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
-            if (n == null || depth > 60 || !n.isVisibleToUser) return
+            if (n == null || depth > 300 || !n.isVisibleToUser) return
             val t = n.text?.toString()?.trim()?.lowercase()
             if (t != null && t in EXPAND_WORDS && n.isClickable) {
                 if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) clicked = true
@@ -404,7 +433,7 @@ class ReaderService : AccessibilityService() {
         val r = Rect()
         var deepest: AccessibilityNodeInfo? = null
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
-            if (n == null || depth > 60 || !n.isVisibleToUser) return
+            if (n == null || depth > 300 || !n.isVisibleToUser) return
             n.getBoundsInScreen(r)
             if (!r.contains(x, y)) return
             deepest = n

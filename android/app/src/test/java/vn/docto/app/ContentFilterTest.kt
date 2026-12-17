@@ -88,4 +88,31 @@ class ContentFilterTest {
         )
         assertEquals(listOf(body), ContentFilter.pick(blocks))
     }
+
+    @Test fun giuDongNganTrongBaiDai() {
+        val raw = "Hôm nay, trời mưa to quá.\nĐẹp quá\nAi ở Hà Nội thì nhớ mang áo mưa khi ra đường nhé mọi người"
+        assertEquals(
+            listOf("Hôm nay, trời mưa to quá.", "Đẹp quá", "Ai ở Hà Nội thì nhớ mang áo mưa khi ra đường nhé mọi người"),
+            ContentFilter.clean(raw),
+        )
+    }
+
+    @Test fun khongCatChuThemTrongCau() {
+        assertEquals(listOf("Cho mình xin thêm thông tin về khoá học này với ạ, cảm ơn nhiều"),
+            ContentFilter.clean("Cho mình xin thêm thông tin về khoá học này với ạ, cảm ơn nhiều"))
+    }
+
+    @Test fun khongBoDauCauBatDauBangHomNay() {
+        assertEquals(listOf("Hôm nay, mình học được một bài học quý về tiết kiệm"),
+            ContentFilter.clean("Hôm nay, mình học được một bài học quý về tiết kiệm"))
+    }
+
+    @Test fun manHinhToanChuNganVanDocDuoc() {
+        val blocks = listOf(
+            Block("Trang chủ", 0, 2300, 200, 2400, clickable = true),
+            Block("Giá vàng", 0, 100, 500, 160),
+            Block("Tăng mạnh", 0, 200, 500, 260),
+        )
+        assertEquals(listOf("Giá vàng", "Tăng mạnh"), ContentFilter.pick(blocks))
+    }
 }
