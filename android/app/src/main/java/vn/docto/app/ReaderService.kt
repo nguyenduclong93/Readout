@@ -357,7 +357,19 @@ class ReaderService : AccessibilityService() {
     private fun enterPick() {
         Speaker.stop()
         removePicker()
-        val v = View(this).apply { setBackgroundColor(0x22E0803A) }
+        // Lớp mờ + dòng chữ hướng dẫn, để anh biết đang ở chế độ "chạm một bài để đọc bài đó".
+        val v = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(0x14000000)
+            addView(TextView(this@ReaderService).apply {
+                text = "Chạm vào bài muốn nghe\nChạm nút cam để huỷ"
+                textSize = 16f; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(20), dp(12), dp(20), dp(12))
+                background = GradientDrawable().apply { setColor(0xE60F2A44.toInt()); cornerRadius = dp(18).toFloat() }
+            }, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(80) })
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
