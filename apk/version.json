@@ -1,6 +1,6 @@
 {
- "versionCode": 7,
- "versionName": "1.7",
- "sha256": "3773c61214385f02c344e498252a480bf2ac215e52a5437cbff2f4a2e068e1a8",
- "notes": "Chế độ chọn một bài: thêm dòng hướng dẫn, bỏ phủ vàng"
+ "versionCode": 8,
+ "versionName": "1.8",
+ "sha256": "f8008161e54e4550b82c5b4e1e0235b5e6ded01c10ebcda94bf13470f4db0d52",
+ "notes": "Sửa mất chữ: lấy chữ sâu hơn, gộp mẩu chữ web, giữ dòng ngắn trong bài, đọc lỏng khi lọc ra rỗng"
 }
