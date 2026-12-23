@@ -1,6 +1,6 @@
 {
- "versionCode": 8,
- "versionName": "1.8",
- "sha256": "f8008161e54e4550b82c5b4e1e0235b5e6ded01c10ebcda94bf13470f4db0d52",
- "notes": "Sửa mất chữ: lấy chữ sâu hơn, gộp mẩu chữ web, giữ dòng ngắn trong bài, đọc lỏng khi lọc ra rỗng"
+ "versionCode": 9,
+ "versionName": "1.9",
+ "sha256": "6a0c24dfeb44c88b922c9ad728c3e99eabcc7864096cc1c6359ff5cdc4d5a2e2",
+ "notes": "Báo ngay khi nút đọc bị tắt quyền, chạm để bật lại; kiểm lại sau khởi động máy và cập nhật"
 }
