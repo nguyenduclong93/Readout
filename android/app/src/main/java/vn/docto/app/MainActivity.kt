@@ -132,7 +132,13 @@ class MainActivity : Activity() {
 
         // 1. Nút nổi
         card().also { c ->
-            c.addView(text(if (on) "● Nút nổi đang bật" else "○ Nút nổi chưa bật", 18f, if (on) teal else 0xFFC2410C.toInt(), true))
+            val alive = on && ReaderService.instance != null
+            c.addView(text(when {
+                alive -> "● Nút nổi đang bật"
+                on -> "◐ Quyền đã bật nhưng dịch vụ đang dừng"
+                else -> "○ Nút nổi chưa bật"
+            }, 18f, if (alive) teal else 0xFFC2410C.toInt(), true))
+            if (on && !alive) c.addView(text("Máy đã tự dừng Đọc (thường sau cập nhật hoặc tiết kiệm pin). Chạm nút dưới, tắt rồi bật lại công tắc Đọc.", 15f).apply { setPadding(0, dp(6), 0, 0) })
             if (!on) {
                 c.addView(text("Bật một lần: chạm nút dưới, chọn \"Đọc: nút đọc to\", bật công tắc.", 15f).apply { setPadding(0, dp(6), 0, 0) })
                 c.addView(button("Bật nút nổi", ink) { openA11y() })
@@ -141,6 +147,11 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 })
             } else {
+                c.addView(button("Không thấy nút nổi? Hiện lại", ink) {
+                    val svc = ReaderService.instance
+                    if (svc != null) { svc.resetBubble(); Toast.makeText(this, "Nút nổi đã về mép phải màn hình", Toast.LENGTH_SHORT).show() }
+                    else { Toast.makeText(this, "Dịch vụ đang dừng: tắt rồi bật lại công tắc Đọc", Toast.LENGTH_LONG).show(); openA11y() }
+                })
                 c.addView(button("Tắt hoặc chỉnh", Color.WHITE) { openA11y() })
             }
             col.addView(c)

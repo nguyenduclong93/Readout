@@ -218,6 +218,7 @@ class ReaderService : AccessibilityService() {
             x = prefs.getInt("bx", resources.displayMetrics.widthPixels - size - dp(4))
             y = prefs.getInt("by", resources.displayMetrics.heightPixels * 3 / 5)
         }
+        clamp(lp, size)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         val longMs = ViewConfiguration.getLongPressTimeout().toLong()
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
@@ -248,6 +249,37 @@ class ReaderService : AccessibilityService() {
         bubble = b; bubbleLp = lp
         wm.addView(b, lp)
         paint(State.IDLE)
+    }
+
+    /**
+     * Giữ nút trong màn hình. Fold mở rộng ~2 lần khi mở: vị trí lưu lúc mở máy nằm ngoài màn khi gập,
+     * nên trước đây nút "mất" dù quyền vẫn bật.
+     */
+    private fun clamp(lp: WindowManager.LayoutParams, size: Int) {
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        lp.x = if (lp.x + size / 2 < w / 2) dp(4) else w - size - dp(4)
+        lp.y = lp.y.coerceIn(dp(24), maxOf(dp(24), h - size - dp(24)))
+    }
+
+    /** Đưa nút về chỗ mặc định (nút "Hiện lại nút nổi" trong app). */
+    fun resetBubble() {
+        main.post {
+            getSharedPreferences("doc", 0).edit().remove("bx").remove("by").apply()
+            bubble?.let { runCatching { wm.removeView(it) } }
+            bubble = null
+            showBubble()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Gập/mở máy hoặc xoay màn: đặt lại nút vào trong màn hình mới.
+        main.postDelayed({
+            val b = bubble ?: return@postDelayed; val lp = bubbleLp ?: return@postDelayed
+            clamp(lp, dp(52))
+            runCatching { wm.updateViewLayout(b, lp) }
+        }, 300)
     }
 
     private fun snapToEdge() {
