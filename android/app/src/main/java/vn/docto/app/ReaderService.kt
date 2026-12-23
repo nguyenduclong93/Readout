@@ -44,10 +44,18 @@ class ReaderService : AccessibilityService() {
         Speaker.init(this)
         Speaker.onState = { speaking -> main.post { paint(if (speaking) State.SPEAKING else State.IDLE) } }
         showBubble()
+        Guard.clear(this)
         Updater.checkDaily(this)
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        // Quyền trợ năng vừa bị tắt: báo ngay để bật lại.
+        Guard.warn(this)
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        if (instance != null) Guard.warn(this)
         instance = null
         Speaker.stop()
         Speaker.onState = null

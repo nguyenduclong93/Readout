@@ -46,8 +46,14 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i) }
+
     override fun onResume() {
         super.onResume()
+        Guard.check(this)
+        if (intent?.getBooleanExtra("enable", false) == true && !serviceOn()) {
+            intent.removeExtra("enable"); openA11y()
+        }
         render()
         Thread {
             val i = Updater.fetch()
