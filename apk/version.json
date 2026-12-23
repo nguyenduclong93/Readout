@@ -1,6 +1,6 @@
 {
- "versionCode": 9,
- "versionName": "1.9",
- "sha256": "6a0c24dfeb44c88b922c9ad728c3e99eabcc7864096cc1c6359ff5cdc4d5a2e2",
- "notes": "Báo ngay khi nút đọc bị tắt quyền, chạm để bật lại; kiểm lại sau khởi động máy và cập nhật"
+ "versionCode": 10,
+ "versionName": "1.10",
+ "sha256": "fdca9f99f2da8e90de0ca285b805dfceeb8ba83ab7a0437c90a67986bfee2b37",
+ "notes": "Sửa mất nút nổi trên Fold: giữ nút trong màn khi gập/mở/xoay, nút Hiện lại, báo dịch vụ đang dừng"
 }
