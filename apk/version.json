@@ -1,6 +1,6 @@
 {
- "versionCode": 12,
- "versionName": "1.12",
- "sha256": "5584c728d22f32f4d44a50d689e5c633a1f1709ac54eedd4e10c28aca6f691bc",
- "notes": "Thống kê cơ bản theo tháng: phiên, phút, từ"
+ "versionCode": 15,
+ "versionName": "1.15",
+ "sha256": "4e47505208628f3cbc00f468b67639dd646daed2b36166b6b94ac67a876ba555",
+ "notes": "Ký hiệu phút cùng cỡ chữ cho rõ"
 }
