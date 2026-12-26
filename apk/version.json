@@ -1,6 +1,6 @@
 {
- "versionCode": 11,
- "versionName": "1.11",
- "sha256": "cb7bd63b04fbe1c5040d6af4027df3eac1bf2fec822e5716adee7821902624af",
- "notes": "Chế độ đọc truyện: đọc cả chương, hết tự bấm Chương sau, giữ màn sáng"
+ "versionCode": 12,
+ "versionName": "1.12",
+ "sha256": "5584c728d22f32f4d44a50d689e5c633a1f1709ac54eedd4e10c28aca6f691bc",
+ "notes": "Thống kê cơ bản theo tháng: phiên, phút, từ"
 }
