@@ -130,6 +130,31 @@ class MainActivity : Activity() {
             }
         }
 
+        // Thống kê tháng (cơ bản): phiên, phút, từ
+        card().also { c ->
+            val m = Stats.thisMonth(this)
+            c.addView(text("Tháng này", 18f, bold = true))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+            listOf(num(m.sessions.toLong()) to "phiên", num(m.ms / 60000) to "phút", num(m.words) to "từ").forEach { (v, label) ->
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(text(v, 26f, ink, true))
+                    addView(text(label, 13f, 0xFF5B6B7B.toInt()))
+                    layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+                })
+            }
+            c.addView(row)
+            val old = Stats.months(this).filter { it.key != m.key }.take(6)
+            if (old.isNotEmpty()) {
+                c.addView(text("Các tháng trước", 13f, 0xFF5B6B7B.toInt(), true).apply { setPadding(0, dp(14), 0, dp(4)) })
+                old.forEach { o ->
+                    val (y, mo) = o.key.split("-")
+                    c.addView(text("Tháng ${mo.toInt()}/$y · ${num(o.sessions.toLong())} phiên · ${num(o.ms / 60000)} phút · ${num(o.words)} từ", 14f))
+                }
+            }
+            col.addView(c)
+        }
+
         // 1. Nút nổi
         card().also { c ->
             val alive = on && ReaderService.instance != null
@@ -326,6 +351,9 @@ class MainActivity : Activity() {
         })
         c.addView(text("Khoá chỉ lưu trong máy này.", 12f, 0xFF8A97A5.toInt()).apply { setPadding(0, dp(8), 0, 0) })
     }
+
+    /** Một kiểu số thống nhất: đủ số, dấu chấm ngăn cách. */
+    private fun num(n: Long): String = String.format(java.util.Locale.US, "%,d", n).replace(',', '.')
 
     private fun abs(f: Float) = if (f < 0) -f else f
 

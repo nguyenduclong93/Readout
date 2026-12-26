@@ -56,6 +56,7 @@ object Speaker {
     @Synchronized private fun setSpeaking(v: Boolean) {
         if (speaking == v) return
         speaking = v
+        app?.let { if (v) Stats.begin(it, lastParts) else Stats.end(it) }
         onState?.invoke(v)
     }
 
@@ -68,7 +69,11 @@ object Speaker {
     fun lastError(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gerr", "") ?: ""
 
     /** Đọc lần lượt các đoạn; đoạn mới thay cho đoạn đang đọc. */
+    private var lastParts: List<String> = emptyList()
+
     fun speak(parts: List<String>) {
+        lastParts = parts
+        if (speaking) app?.let { Stats.begin(it, parts) }
         GeminiVoice.stop(); LocalVoice.stop()
         val a = app
         val lp = a?.let { LocalVoice.pack(localPack(it)) }
