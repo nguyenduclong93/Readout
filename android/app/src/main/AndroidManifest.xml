@@ -22,6 +22,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".StatsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <!-- Mục "Đọc" trong thanh chọn chữ (cạnh Sao chép). -->
         <activity
             android:name=".ReadTextActivity"
