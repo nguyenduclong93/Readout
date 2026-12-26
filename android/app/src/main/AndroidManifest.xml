@@ -25,6 +25,7 @@
         <activity
             android:name=".StatsActivity"
             android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <!-- Mục "Đọc" trong thanh chọn chữ (cạnh Sao chép). -->
         <activity
