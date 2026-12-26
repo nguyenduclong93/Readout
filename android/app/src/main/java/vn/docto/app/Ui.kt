@@ -59,8 +59,10 @@ object Ui {
     fun numUnit(c: Context, n: String, u: String, numSp: Int, unitSp: Int, numColor: Int, unitColor: Int): CharSequence {
         val b = SpannableStringBuilder()
         span(c, b, n, numSp, numColor, 700)
-        b.append("\u2009")
-        span(c, b, u, unitSp, unitColor, 500)
+        if (u.isNotEmpty()) {
+            if (u != "′") b.append("\u2009")
+            span(c, b, u, unitSp, unitColor, 500)
+        }
         return b
     }
 
