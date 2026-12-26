@@ -220,7 +220,7 @@ class StatsActivity : Activity() {
                     addView(tv("$d", 10f, fg, 600).apply { alpha = if (future) 0.3f else 0.6f },
                         FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(dp(7), dp(5), 0, 0) })
                     // Số phút kèm ký hiệu ′ nhỏ hơn, để không lẫn với số ngày
-                    if (ms > 0) addView(tv(Ui.numUnit(this@StatsActivity, "${ms / 60000}", "′", 15, 12, fg, fg), 15f),
+                    if (ms > 0) addView(tv(Ui.numUnit(this@StatsActivity, "${ms / 60000}", "′", 15, 15, fg, fg), 15f),
                         FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(7), dp(5)) })
                     if (!future) setOnClickListener { selected = k; render() }
                 }
