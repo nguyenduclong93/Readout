@@ -221,6 +221,7 @@ class MainActivity : Activity() {
             c.addView(text(
                 "• Chạm nút nổi: đọc mọi bài trên màn hình. Chạm lần nữa: dừng.\n" +
                     "• Giữ nút nổi rồi chạm vào một bài: chỉ đọc bài đó.\n" +
+                    "• Đang mở một chương truyện (vd truyenmoi.app): chạm nút là nghe cả chương, hết tự sang chương sau. Màn hình giữ sáng; chạm nút 📖 để dừng.\n" +
                     "• Giữ chữ để chọn → mục \"Đọc\" trên thanh Sao chép (có thể nằm trong ⋮).\n" +
                     "• Giữ vào bài, bình luận, tin nhắn: menu của app hiện kèm nút \"🔊 Đọc\" ngay trên mục Sao chép.\n" +
                     "• Kéo nút nổi để dời chỗ.", 15f,

@@ -42,7 +42,13 @@ class ReaderService : AccessibilityService() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
         Speaker.init(this)
-        Speaker.onState = { speaking -> main.post { paint(if (speaking) State.SPEAKING else State.IDLE) } }
+        Speaker.onState = { speaking ->
+            main.post {
+                paint(if (speaking) State.SPEAKING else if (story) State.STORY else State.IDLE)
+                // Chế độ truyện: đọc xong phần này thì đọc tiếp / sang chương sau.
+                if (!speaking && story) main.postDelayed({ if (story && !Speaker.speaking && !storyBusy) storyStep() }, 350)
+            }
+        }
         showBubble()
         Guard.clear(this)
         Updater.checkDaily(this)
@@ -193,7 +199,7 @@ class ReaderService : AccessibilityService() {
 
     // ---------- Nút nổi ----------
 
-    private enum class State { IDLE, SPEAKING, PICK }
+    private enum class State { IDLE, SPEAKING, PICK, STORY }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -297,6 +303,7 @@ class ReaderService : AccessibilityService() {
             State.IDLE -> 0xCC0F2A44.toInt() to "🔊"
             State.SPEAKING -> 0xEE1F9D8A.toInt() to "■"
             State.PICK -> 0xEEE0803A.toInt() to "☝"
+            State.STORY -> 0xEE6D4AC2.toInt() to "📖"
         }
         b.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
         b.text = icon
@@ -304,6 +311,7 @@ class ReaderService : AccessibilityService() {
 
     private fun onTap() {
         if (picker != null) { removePicker(); return }
+        if (story) { stopStory(); return }
         if (Speaker.speaking) { Speaker.stop(); return }
         val sel = selectedText()
         if (sel != null) { Speaker.speak(listOf(sel)); return }
@@ -314,7 +322,125 @@ class ReaderService : AccessibilityService() {
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
             return
         }
+        if (StoryText.isStoryPage(pageTexts())) { startStory(); return }
         readScreen()
+    }
+
+    // ---------- Chế độ đọc truyện (truyenmoi.app và trang truyện cùng kiểu) ----------
+
+    @Volatile private var story = false
+    @Volatile private var storyBusy = false
+    private var storyTitle = ""
+    private val storyRead = HashSet<String>()
+    private var stuck = 0
+
+    /** Chữ của cả trang theo thứ tự trong trang, gồm cả phần chưa cuộn tới (trình duyệt vẫn cho đọc). */
+    private fun pageTexts(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 300) return
+            val t = n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            if (t != null && !n.isEditable && !n.isPassword) out.add(t)
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        for (root in appRoots()) walk(root, 0)
+        return out
+    }
+
+    private fun startStory() {
+        story = true; storyTitle = ""; storyRead.clear(); stuck = 0
+        keepScreenOn(true)
+        paint(State.STORY)
+        storyStep()
+    }
+
+    private fun stopStory() {
+        story = false; storyBusy = false
+        keepScreenOn(false)
+        Speaker.stop()
+        paint(State.IDLE)
+    }
+
+    /** Một bước: đọc đoạn chưa đọc; hết chương thì bấm "Chương sau" và chờ chương mới. */
+    private fun storyStep() {
+        if (!story) return
+        storyBusy = true
+        val c = StoryText.chapter(pageTexts())
+        if (c != null && c.title != storyTitle) { storyTitle = c.title; storyRead.clear(); stuck = 0 }
+        val fresh = c?.paragraphs?.filter { storyRead.add(it) } ?: emptyList()
+        if (c != null && fresh.isNotEmpty()) {
+            val parts = if (storyRead.size == fresh.size) listOf(c.title) + fresh else fresh
+            storyBusy = false
+            Speaker.speak(parts)
+            return
+        }
+        // Trang chưa cho thấy hết chương: cuộn xuống để trình duyệt nạp tiếp.
+        if (c != null && !c.complete && stuck < 3 && scrollForward()) {
+            stuck++
+            main.postDelayed({ storyStep() }, 700)
+            return
+        }
+        val next = findNext()
+        if (next == null || !next.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            storyBusy = false
+            Speaker.speak(listOf("Hết chương, không thấy nút chương sau."))
+            story = false; keepScreenOn(false)
+            return
+        }
+        waitNewChapter(storyTitle, System.currentTimeMillis())
+    }
+
+    private fun waitNewChapter(old: String, since: Long) {
+        if (!story) return
+        val c = StoryText.chapter(pageTexts())
+        if (c != null && c.title != old && c.paragraphs.isNotEmpty()) { storyStep(); return }
+        if (System.currentTimeMillis() - since > 20_000) {
+            storyBusy = false
+            Speaker.speak(listOf("Chương sau chưa tải được, đã dừng."))
+            story = false; keepScreenOn(false)
+            return
+        }
+        main.postDelayed({ waitNewChapter(old, since) }, 600)
+    }
+
+    private fun findNext(): AccessibilityNodeInfo? {
+        var best: AccessibilityNodeInfo? = null
+        var bestRank = 99
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 300) return
+            val t = (n.text ?: n.contentDescription)?.toString()?.trim()?.lowercase()
+            if (t != null && t in StoryText.NEXT) {
+                val rank = if (t == "chương sau") 0 else 1
+                var c: AccessibilityNodeInfo? = n; var k = 0
+                while (c != null && !c.isClickable && k < 4) { c = c.parent; k++ }
+                // Lấy nút ở cuối trang (lần gặp sau cùng) vì nằm ngay dưới nội dung.
+                if (c != null && c.isClickable && rank <= bestRank) { best = c; bestRank = rank }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        for (root in appRoots()) walk(root, 0)
+        return best
+    }
+
+    private fun scrollForward(): Boolean {
+        var done = false
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || done || depth > 300) return
+            if (n.isScrollable && n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                if (n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) { done = true; return }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        for (root in appRoots()) walk(root, 0)
+        return done
+    }
+
+    /** Giữ màn hình sáng khi đang nghe truyện (trình duyệt chỉ chuyển chương được khi màn còn sáng). */
+    private fun keepScreenOn(on: Boolean) {
+        val b = bubble ?: return; val lp = bubbleLp ?: return
+        lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            else lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+        runCatching { wm.updateViewLayout(b, lp) }
     }
 
     // ---------- Đọc ----------
