@@ -93,12 +93,12 @@ class MainActivity : Activity() {
 
     private fun text(s: String, size: Float, color: Int = ink, bold: Boolean = false) = TextView(this).apply {
         text = s; textSize = size; setTextColor(color)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        typeface = Ui.font(this@MainActivity, if (bold) 700 else 400)
         setLineSpacing(0f, 1.25f)
     }
 
     private fun button(s: String, fill: Int, onClick: () -> Unit) = Button(this).apply {
-        text = s; isAllCaps = false; textSize = 16f
+        text = s; isAllCaps = false; textSize = 15f; typeface = Ui.font(this@MainActivity, 600)
         setTextColor(if (fill == Color.WHITE) ink else Color.WHITE)
         background = GradientDrawable().apply {
             setColor(fill); cornerRadius = dp(14).toFloat()
@@ -131,15 +131,31 @@ class MainActivity : Activity() {
         }
 
         // Thời gian nghe: tóm tắt, chạm để mở trang thống kê
-        card().also { c ->
-            val today = Stats.day(this, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
-            val m = Stats.thisMonth(this)
-            (c.background as GradientDrawable).setColor(ink)
-            c.addView(text("Hôm nay nghe", 14f, 0xFFB8C7D6.toInt()))
-            c.addView(text(dur(today.ms), 28f, Color.WHITE, true))
-            c.addView(text("Tháng này ${dur(m.ms)}  ·  Xem thống kê ›", 14f, 0xFF7FD3C4.toInt(), true).apply { setPadding(0, dp(4), 0, 0) })
-            c.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
-            col.addView(c)
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(18), dp(18), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF123456.toInt(), 0xFF0F2A44.toInt(), 0xFF0B2036.toInt())).apply { cornerRadius = dp(24).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            val today = Stats.day(this@MainActivity, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
+            val m = Stats.thisMonth(this@MainActivity)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text("HÔM NAY NGHE", 11f, Ui.HERO_MUTE).apply { typeface = Ui.font(this@MainActivity, 600); letterSpacing = 0.12f })
+                addView(TextView(this@MainActivity).apply {
+                    text = Ui.dur(this@MainActivity, today.ms, 36, 15, Color.WHITE, Ui.HERO_MUTE); setPadding(0, dp(6), 0, dp(6))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = Ui.dur(this@MainActivity, m.ms, 13, 13, Ui.MINT, Ui.MINT).let { "Tháng này  " + it }
+                    setTextColor(Ui.MINT); textSize = 13f; typeface = Ui.font(this@MainActivity, 600)
+                })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "›"; textSize = 20f; setTextColor(Ui.MINT); gravity = Gravity.CENTER; typeface = Ui.font(this@MainActivity, 600)
+                background = GradientDrawable().apply { setColor(0x1AFFFFFF); cornerRadius = dp(20).toFloat() }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            setOnClickListener { startActivity(Intent(this@MainActivity, StatsActivity::class.java)) }
+            col.addView(this)
         }
 
         // 1. Nút nổi
@@ -205,7 +221,7 @@ class MainActivity : Activity() {
             listOf("Chậm" to 1.0f, "Vừa" to 1.25f, "Nhanh" to 1.5f, "Rất nhanh" to 1.8f).forEach { (name, r) ->
                 val sel = abs(cur - r) < 0.01f
                 row.addView(TextView(this).apply {
-                    text = name; textSize = 15f; gravity = Gravity.CENTER
+                    text = name; textSize = 14f; gravity = Gravity.CENTER; typeface = Ui.font(this@MainActivity, 500)
                     setTextColor(if (sel) Color.WHITE else ink)
                     background = GradientDrawable().apply {
                         setColor(if (sel) teal else 0xFFEEF2F5.toInt()); cornerRadius = dp(12).toFloat()
@@ -259,7 +275,7 @@ class MainActivity : Activity() {
     private fun note(s: String) = text(s, 13f, 0xFF5B6B7B.toInt()).apply { setPadding(0, dp(10), 0, 0) }
 
     private fun chip(name: String, sel: Boolean, h: Int, onClick: () -> Unit) = TextView(this).apply {
-        text = name; textSize = 15f; gravity = Gravity.CENTER
+        text = name; textSize = 14f; gravity = Gravity.CENTER; typeface = Ui.font(this@MainActivity, 500)
         setTextColor(if (sel) Color.WHITE else ink)
         background = GradientDrawable().apply { setColor(if (sel) teal else 0xFFEEF2F5.toInt()); cornerRadius = dp(12).toFloat() }
         minHeight = h
