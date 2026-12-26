@@ -1,6 +1,6 @@
 {
- "versionCode": 10,
- "versionName": "1.10",
- "sha256": "fdca9f99f2da8e90de0ca285b805dfceeb8ba83ab7a0437c90a67986bfee2b37",
- "notes": "Sửa mất nút nổi trên Fold: giữ nút trong màn khi gập/mở/xoay, nút Hiện lại, báo dịch vụ đang dừng"
+ "versionCode": 11,
+ "versionName": "1.11",
+ "sha256": "cb7bd63b04fbe1c5040d6af4027df3eac1bf2fec822e5716adee7821902624af",
+ "notes": "Chế độ đọc truyện: đọc cả chương, hết tự bấm Chương sau, giữ màn sáng"
 }
