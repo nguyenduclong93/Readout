@@ -302,7 +302,7 @@ class MainActivity : Activity() {
                             if (k % 5 == 0) { line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }; box.addView(line) }
                             line!!.addView(chip(LocalVoice.SPEAKERS.getOrElse(k) { "${k + 1}" }, k == sid, dp(44)) {
                                 prefs().edit().putInt("sid", k).apply(); render(); sample()
-                            })
+                            }.apply { textSize = 13f; isSingleLine = true })   // "Nam 2" không xuống dòng ở Fold gập
                         }
                     }
                     box.addView(TextView(this).apply {
