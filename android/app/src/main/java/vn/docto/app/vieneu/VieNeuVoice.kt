@@ -25,7 +25,7 @@ object VieNeuVoice {
     private const val TAG_REL = "vieneu-v3-turbo-q4k-1"
     private const val FILE = "vieneu-v3-turbo-q4_k.gguf"
     private const val URL_MODEL = "https://github.com/nguyenduclong93/Readout/releases/download/$TAG_REL/$FILE"
-    const val SHA256 = "TODO_SHA"
+    const val SHA256 = "3431791f7aba30a3b3a55fb90de28e4c1b720082f5ce27f66bf194d862c16d85"
     const val SIZE_MB = 130
     private const val SR = 48000
 

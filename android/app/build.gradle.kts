@@ -53,3 +53,6 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     testImplementation("junit:junit:4.13.2")
 }
+
+// In kết quả kiểm thử (vd tỉ lệ khớp chữ sang âm vị) ra nhật ký Actions
+tasks.withType<Test> { testLogging { showStandardStreams = true } }
