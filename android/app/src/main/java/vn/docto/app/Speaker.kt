@@ -64,7 +64,8 @@ object Speaker {
     fun voice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("voice", "google") ?: "google"
     fun geminiKey(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gkey", "") ?: ""
     fun geminiVoice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gvoice", "Algieba") ?: "Algieba"
-    fun localPack(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("pack", "st3")?.takeIf { LocalVoice.pack(it) != null } ?: "st3"
+    fun localPack(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("pack", "vieneu")?.takeIf { it == "vieneu" || LocalVoice.pack(it) != null } ?: "vieneu"
+    fun vieneuVoice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("vvoice", "ngoc_linh") ?: "ngoc_linh"
     fun localSid(ctx: Context): Int = ctx.getSharedPreferences(PREFS, 0).getInt("sid", 0)
     fun lastError(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gerr", "") ?: ""
 
@@ -74,8 +75,20 @@ object Speaker {
     fun speak(parts: List<String>) {
         lastParts = parts
         if (speaking) app?.let { Stats.begin(it, parts) }
-        GeminiVoice.stop(); LocalVoice.stop()
+        GeminiVoice.stop(); LocalVoice.stop(); vn.docto.app.vieneu.VieNeuVoice.stop()
         val a = app
+        if (a != null && voice(a) == "local" && localPack(a) == "vieneu" && vn.docto.app.vieneu.VieNeuVoice.installed(a)) {
+            usingGemini = true
+            tts?.stop()
+            setSpeaking(true)
+            vn.docto.app.vieneu.VieNeuVoice.speak(a, vieneuVoice(a), rate(a), parts,
+                onDone = { setSpeaking(false) },
+                onFail = { rest, err ->
+                    a.getSharedPreferences(PREFS, 0).edit().putString("gerr", err).apply()
+                    speakLocal(rest)
+                })
+            return
+        }
         val lp = a?.let { LocalVoice.pack(localPack(it)) }
         if (a != null && voice(a) == "local" && lp != null && LocalVoice.installed(a, lp)) {
             usingGemini = true
@@ -127,6 +140,7 @@ object Speaker {
     }
 
     fun stop() {
+        vn.docto.app.vieneu.VieNeuVoice.stop()
         GeminiVoice.stop()
         LocalVoice.stop()
         tts?.stop()

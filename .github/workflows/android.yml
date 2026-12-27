@@ -25,8 +25,42 @@ jobs:
           mkdir -p android/app/libs
           curl -fsSL -o android/app/libs/sherpa-onnx-2.0.4.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
           echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  android/app/libs/sherpa-onnx-2.0.4.aar" | sha256sum -c -
+      - name: Bộ nhớ đệm audio.cpp (giọng VieNeu)
+        id: acpp
+        uses: actions/cache@v4
+        with:
+          path: acpp-out
+          key: audiocpp-android-arm64-cc24933d17b03f8bb52f13457607861e321600b4
+      - name: Build audio.cpp cho Android arm64 (giọng VieNeu, Apache-2.0)
+        if: steps.acpp.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y ninja-build
+          git init -q audio.cpp && cd audio.cpp
+          git remote add origin https://github.com/0xShug0/audio.cpp.git
+          git fetch -q --depth 1 origin cc24933d17b03f8bb52f13457607861e321600b4 && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1
+          cd ..
+          cmake -S audio.cpp -B build-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DAUDIOCPP_BUILD_C_API=ON -DENGINE_ENABLE_OPENMP=OFF \
+            -DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_LLAMAFILE=OFF \
+            -DENGINE_BUILD_TESTS=OFF -DENGINE_BUILD_EXAMPLES=OFF -DAUDIOCPP_BUILD_NATIVE_MODEL_MANAGER=OFF
+          cmake --build build-android --target audiocpp -j $(nproc)
+          mkdir -p acpp-out
+          cp -L build-android/bin/libaudiocpp.so acpp-out/ 2>/dev/null || cp -L build-android/libaudiocpp.so acpp-out/
+          "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded acpp-out/libaudiocpp.so
+          cp audio.cpp/include/audiocpp.h acpp-out/
+      - name: Đặt audio.cpp vào app
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp acpp-out/libaudiocpp.so android/app/src/main/jniLibs/arm64-v8a/
+          cp acpp-out/audiocpp.h android/app/src/main/cpp/
+          ls -l acpp-out
+          echo "NDKV=$(basename "$ANDROID_NDK_LATEST_HOME")" >> "$GITHUB_ENV"
       - name: Kiểm thử bộ lọc nội dung
-        run: gradle -p android testDebugUnitTest --no-daemon
+        run: gradle -p android testDebugUnitTest -PndkVersion=$NDKV --no-daemon
       - name: Khoá ký
         id: ks
         env: { KS_B64: '${{ secrets.ST_KEYSTORE_B64 }}' }
@@ -36,15 +70,19 @@ jobs:
           echo "ok=1" >> "$GITHUB_OUTPUT"
       - name: Kiểm biên dịch (chưa có khoá)
         if: steps.ks.outputs.ok != '1'
-        run: gradle -p android assembleDebug --no-daemon
+        run: |
+          gradle -p android assembleDebug -PndkVersion=$NDKV --no-daemon
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep "lib/arm64"
       - name: Build (khoá chính)
         if: steps.ks.outputs.ok == '1'
         env:
           ST_KEYSTORE: ${{ runner.temp }}/docto.jks
           ST_PASS: ${{ secrets.ST_PASS }}
         run: |
-          gradle -p android assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+          gradle -p android assembleRelease -PversionCode=${{ github.run_number }} -PndkVersion=$NDKV --no-daemon
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/doc.apk"
+          unzip -l "$RUNNER_TEMP/doc.apk" | grep "lib/arm64"
+          unzip -l "$RUNNER_TEMP/doc.apk" | grep -q "libvieneu_jni.so" && unzip -l "$RUNNER_TEMP/doc.apk" | grep -q "libaudiocpp.so"
       - name: Ghi bản mới vào apk/
         if: steps.ks.outputs.ok == '1'
         env:

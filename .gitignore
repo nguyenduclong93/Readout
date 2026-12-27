@@ -4,3 +4,5 @@ android/app/build/
 *.jks
 local.properties
 android/app/libs/
+android/app/src/main/jniLibs/
+android/app/src/main/cpp/audiocpp.h
