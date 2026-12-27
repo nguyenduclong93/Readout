@@ -23,7 +23,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Màn cài đặt duy nhất: bật nút nổi, chọn tốc độ, nghe thử. Dùng hằng ngày không cần mở màn này. */
+/** Màn cài đặt duy nhất: bật nút nổi, chọn giọng + tốc độ, nghe thử. Dùng hằng ngày không cần mở màn này. */
 class MainActivity : Activity() {
     private val ink = 0xFF0F2A44.toInt()
     private val teal = 0xFF1F9D8A.toInt()
@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Speaker.init(this)
+        LocalVoice.cleanup(this)
         window.statusBarColor = bg
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -203,42 +204,28 @@ class MainActivity : Activity() {
                 })
             }
             c.addView(row)
-            when (v) {
-                "google" -> c.addView(note("Có sẵn trong máy, miễn phí, đọc ngay."))
-                "local" -> localVoices(c)
-                else -> geminiBox(c)
-            }
-            val err = Speaker.lastError(this)
-            if (err.isNotBlank() && v != "google") c.addView(text("Lần trước giọng này lỗi, đã đọc bằng giọng Google: $err", 12f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(8), 0, 0) })
-            col.addView(c)
-        }
-
-        // 3. Tốc độ + nghe thử
-        card().also { c ->
-            c.addView(text("Tốc độ đọc", 18f, bold = true))
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+            // Tốc độ + Nghe thử ngay dưới chọn giọng: chọn xong nghe được liền, không phải cuộn
+            c.addView(text("Tốc độ", 13f, 0xFF5B6B7B.toInt()).apply { setPadding(0, dp(14), 0, 0) })
+            val sp = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
             val cur = Speaker.rate(this)
             listOf("Chậm" to 1.0f, "Vừa" to 1.25f, "Nhanh" to 1.5f, "Rất nhanh" to 1.8f).forEach { (name, r) ->
-                val sel = abs(cur - r) < 0.01f
-                row.addView(TextView(this).apply {
-                    text = name; textSize = 14f; gravity = Gravity.CENTER; typeface = Ui.font(this@MainActivity, 500)
-                    setTextColor(if (sel) Color.WHITE else ink)
-                    background = GradientDrawable().apply {
-                        setColor(if (sel) teal else 0xFFEEF2F5.toInt()); cornerRadius = dp(12).toFloat()
-                    }
-                    minHeight = dp(48)
-                    layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
-                    setOnClickListener { Speaker.setRate(this@MainActivity, r); render(); sample() }
-                })
+                sp.addView(chip(name, abs(cur - r) < 0.01f, dp(44)) { Speaker.setRate(this, r); render(); sample() })
             }
-            c.addView(row)
-            c.addView(button("Nghe thử", teal) { sample() })
-            if (Speaker.ready && !Speaker.viOk) {
+            c.addView(sp)
+            c.addView(button("▶  Nghe thử", teal) { sample() })
+            if (v == "google" && Speaker.ready && !Speaker.viOk) {
                 c.addView(text("Chưa thấy giọng tiếng Việt. Chạm nút dưới để tải giọng Việt của Google.", 13f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(12), 0, 0) })
                 c.addView(button("Cài giọng tiếng Việt", Color.WHITE) {
                     runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage("com.google.android.tts")) }
                         .onFailure { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } }
                 })
+            }
+            val err = Speaker.lastError(this)
+            if (err.isNotBlank() && v != "google") c.addView(text("Lần trước giọng này lỗi, đã đọc bằng giọng Google: $err", 12f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(8), 0, 0) })
+            when (v) {
+                "google" -> c.addView(note("Có sẵn trong máy, miễn phí, đọc ngay."))
+                "local" -> localVoices(c)
+                else -> geminiBox(c)
             }
             col.addView(c)
         }
@@ -308,12 +295,12 @@ class MainActivity : Activity() {
                         prefs().edit().putString("pack", p.id).putInt("sid", 0).putString("gerr", "").apply(); render(); sample()
                     })
                     else if (p.speakers > 1) {
-                        box.addView(text("Người đọc (chạm để nghe):", 13f).apply { setPadding(0, dp(8), 0, dp(4)) })
+                        box.addView(text("Người đọc (chạm là nghe luôn):", 13f).apply { setPadding(0, dp(8), 0, dp(4)) })
                         val sid = Speaker.localSid(this)
                         var line: LinearLayout? = null
                         for (k in 0 until p.speakers) {
                             if (k % 5 == 0) { line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }; box.addView(line) }
-                            line!!.addView(chip("${k + 1}", k == sid, dp(44)) {
+                            line!!.addView(chip(LocalVoice.SPEAKERS.getOrElse(k) { "${k + 1}" }, k == sid, dp(44)) {
                                 prefs().edit().putInt("sid", k).apply(); render(); sample()
                             })
                         }
@@ -327,7 +314,7 @@ class MainActivity : Activity() {
                     if (prog == -1) box.addView(text("Tải chưa được, thử lại.", 13f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(6), 0, 0) })
                     box.addView(button("Tải ${p.sizeMb} MB", Color.WHITE) {
                         prefs().edit().putString("pack", p.id).putInt("sid", 0).apply()
-                        LocalVoice.download(this, p) { runOnUiThread { render() } }
+                        LocalVoice.download(this, p) { runOnUiThread { render(); if (LocalVoice.installed(this, p) && Speaker.voice(this) == "local") sample() } }
                     })
                 }
             }

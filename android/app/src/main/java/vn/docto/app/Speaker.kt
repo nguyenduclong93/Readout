@@ -64,7 +64,7 @@ object Speaker {
     fun voice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("voice", "google") ?: "google"
     fun geminiKey(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gkey", "") ?: ""
     fun geminiVoice(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gvoice", "Algieba") ?: "Algieba"
-    fun localPack(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("pack", "st3") ?: "st3"
+    fun localPack(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("pack", "st3")?.takeIf { LocalVoice.pack(it) != null } ?: "st3"
     fun localSid(ctx: Context): Int = ctx.getSharedPreferences(PREFS, 0).getInt("sid", 0)
     fun lastError(ctx: Context): String = ctx.getSharedPreferences(PREFS, 0).getString("gerr", "") ?: ""
 
