@@ -18,7 +18,9 @@ import java.util.concurrent.Future
  * cho giọng Google trong máy đọc tiếp.
  */
 object GeminiVoice {
-    const val MODEL = "gemini-3.8-flash-lite-tts"
+    // Thử lần lượt; mẫu nào máy chủ nhận thì nhớ lại dùng tiếp (tên mẫu TTS của Google đổi khá nhanh)
+    private val MODELS = listOf("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
+    @Volatile private var good = 0
     private const val URL_API = "https://generativelanguage.googleapis.com/v1beta/interactions"
     private const val RATE = 24000
 
@@ -47,22 +49,35 @@ object GeminiVoice {
 
     /** Gọi API cho một đoạn, trả về PCM 16-bit mono 24 kHz. Ném lỗi nếu thất bại. */
     fun synth(text: String, key: String, voice: String): ByteArray {
+        var lastErr: Exception? = null
+        for (k in good until MODELS.size) {
+            try { return synthWith(MODELS[k], text, key, voice).also { good = k } }
+            catch (e: ModelError) { lastErr = e }   // mẫu không có / không nhận: thử mẫu sau
+        }
+        throw lastErr ?: RuntimeException("Gemini: không có mẫu giọng dùng được")
+    }
+
+    private class ModelError(msg: String) : RuntimeException(msg)
+
+    private fun synthWith(model: String, text: String, key: String, voice: String): ByteArray {
+        // Theo ví dụ REST của trang Gemini API (speech generation, Interactions)
         val body = JSONObject()
-            .put("model", MODEL)
-            .put("input", JSONArray().put(JSONObject().put("type", "user_input").put("content",
-                JSONArray().put(JSONObject().put("type", "text").put("text", text)))))
-            .put("response_format", JSONObject().put("type", "audio").put("mime_type", "audio/l16"))
+            .put("model", model)
+            .put("input", text)
+            .put("response_format", JSONObject().put("type", "audio"))
             .put("generation_config", JSONObject().put("speech_config", JSONArray().put(JSONObject().put("voice", voice))))
         val con = URL(URL_API).openConnection() as HttpURLConnection
         con.requestMethod = "POST"
         con.connectTimeout = 10000; con.readTimeout = 30000
         con.doOutput = true
         con.setRequestProperty("Content-Type", "application/json")
+        con.setRequestProperty("Api-Revision", "2026-05-20")
         con.setRequestProperty("x-goog-api-key", key)
         con.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = con.responseCode
         val txt = (if (code in 200..299) con.inputStream else con.errorStream)?.bufferedReader()?.readText() ?: ""
         con.disconnect()
+        if (code == 404 || (code == 400 && txt.contains("model", true))) throw ModelError("Gemini $code ($model): ${txt.take(160)}")
         if (code !in 200..299) throw RuntimeException("Gemini $code: ${txt.take(200)}")
         val b64 = findAudio(JSONObject(txt)) ?: throw RuntimeException("Gemini: không có âm thanh")
         var pcm = Base64.decode(b64, Base64.DEFAULT)

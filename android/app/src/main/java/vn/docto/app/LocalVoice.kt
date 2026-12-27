@@ -31,11 +31,19 @@ object LocalVoice {
         val sizeMb: Int, val speakers: Int, val supertonic: Boolean, val onnx: String = "",
     )
 
+    // Chỉ còn Supertonic: từ sherpa-onnx 2.0 giọng Piper (VAIS1000, 25 giờ) không còn bộ chuyển chữ
+    // thành âm (espeak bị bỏ) nên đọc tiếng Việt báo lỗi; đã thử trên máy chủ 27/12.
     val PACKS = listOf(
-        Pack("st3", "Supertonic 3", "10 giọng, tự nhiên nhất", "sherpa-onnx-supertonic-3-tts-int8-2026-05-11", 129, 10, true),
-        Pack("vais", "Piper VAIS1000", "1 giọng nữ", "vits-piper-vi_VN-vais1000-medium", 67, 1, false, "vi_VN-vais1000-medium.onnx"),
-        Pack("h25", "Piper 25 giờ", "1 giọng", "vits-piper-vi_VN-25hours_single-low", 67, 1, false, "vi_VN-25hours_single-low.onnx"),
+        Pack("st3", "Supertonic 3", "10 người đọc, tự nhiên", "sherpa-onnx-supertonic-3-tts-int8-2026-05-11", 129, 10, true),
     )
+    /** Tên người đọc của Supertonic theo thứ tự sid (tệp giọng xếp theo tên: F1..F5 rồi M1..M5). */
+    val SPEAKERS = listOf("Nữ 1", "Nữ 2", "Nữ 3", "Nữ 4", "Nữ 5", "Nam 1", "Nam 2", "Nam 3", "Nam 4", "Nam 5")
+    private val OLD_DIRS = listOf("vits-piper-vi_VN-vais1000-medium", "vits-piper-vi_VN-25hours_single-low")
+
+    /** Xoá bộ giọng Piper cũ đã tải (không dùng được nữa) để trả lại dung lượng. */
+    fun cleanup(c: Context) {
+        Thread { OLD_DIRS.forEach { File(root(c), it).deleteRecursively() } }.start()
+    }
 
     fun pack(id: String?): Pack? = PACKS.firstOrNull { it.id == id }
     private fun root(c: Context) = File(c.filesDir, "voices")
@@ -151,7 +159,9 @@ object LocalVoice {
               onDone: () -> Unit, onFail: (List<String>, String) -> Unit) {
         stop()
         val my = ++gen
-        val list = GeminiVoice.chunks(parts, 240)
+        // Đoạn đầu ngắn để bắt đầu phát sớm, các đoạn sau dài hơn
+        val all = GeminiVoice.chunks(parts, 240)
+        val list = if (all.isNotEmpty() && all[0].length > 100) GeminiVoice.chunks(listOf(all[0]), 100) + all.drop(1) else all
         if (list.isEmpty()) { onDone(); return }
         exec.execute {
             val t: OfflineTts
@@ -169,7 +179,7 @@ object LocalVoice {
                     val cfg = GenerationConfig(
                         sid = sid.coerceIn(0, maxOf(0, p.speakers - 1)),
                         speed = speed,
-                        numSteps = 8,
+                        numSteps = 6,
                         extra = if (p.supertonic) mapOf("lang" to "vi") else emptyMap(),
                     )
                     try {
