@@ -3,6 +3,9 @@ name: VieNeu model
 # chạy thử ra mẫu nghe, rồi đăng lên Releases của repo này để app tải về.
 on:
   workflow_dispatch:
+  push:
+    branches: ['claude/giong-doc']
+    paths: ['.github/workflows/vieneu-model.yml', 'tools/**']
 permissions:
   contents: write
 env:
