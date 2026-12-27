@@ -1,5 +1,6 @@
 package vn.docto.app
 
+import vn.docto.app.vieneu.VieNeuVoice
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -197,7 +198,8 @@ class MainActivity : Activity() {
                     render()
                     val ok = when (id) {
                         "gemini" -> Speaker.geminiKey(this).isNotBlank()
-                        "local" -> LocalVoice.pack(Speaker.localPack(this))?.let { LocalVoice.installed(this, it) } == true
+                        "local" -> if (Speaker.localPack(this) == "vieneu") VieNeuVoice.installed(this)
+                            else LocalVoice.pack(Speaker.localPack(this))?.let { LocalVoice.installed(this, it) } == true
                         else -> true
                     }
                     if (ok) sample()
@@ -274,6 +276,7 @@ class MainActivity : Activity() {
     private fun localVoices(c: LinearLayout) {
         c.addView(note("Giọng mã nguồn mở, tải một lần rồi đọc không cần mạng, miễn phí mãi. Nên tải qua Wi-Fi."))
         val cur = Speaker.localPack(this)
+        if (VieNeuVoice.supported()) vieneuBox(c, cur)
         for (p in LocalVoice.PACKS) {
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -320,6 +323,59 @@ class MainActivity : Activity() {
             }
             c.addView(box)
         }
+    }
+
+    /** Giọng VieNeu (Ngọc Linh và 24 giọng khác): tải, chọn người đọc, xoá. */
+    private fun vieneuBox(c: LinearLayout, cur: String) {
+        val inst = VieNeuVoice.installed(this)
+        val selected = cur == "vieneu" && inst
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(if (selected) 0xFFE6F5F2.toInt() else 0xFFF7F9FA.toInt()); cornerRadius = dp(14).toFloat()
+                if (selected) setStroke(dp(2), teal)
+            }
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+        }
+        box.addView(text("VieNeu", 16f, bold = true))
+        box.addView(text("25 người đọc, có Ngọc Linh · hợp nghe truyện · ${VieNeuVoice.SIZE_MB} MB", 13f, 0xFF5B6B7B.toInt()))
+        val prog = VieNeuVoice.progress
+        when {
+            prog != null && prog in 0..99 -> box.addView(text("Đang tải… $prog%", 14f, teal, true).apply { setPadding(0, dp(8), 0, 0) })
+            inst -> {
+                if (cur != "vieneu") box.addView(button("Dùng giọng này", teal) {
+                    prefs().edit().putString("pack", "vieneu").putString("gerr", "").apply(); render(); sample()
+                })
+                else {
+                    box.addView(text("Người đọc (chạm là nghe luôn):", 13f).apply { setPadding(0, dp(8), 0, dp(4)) })
+                    val vid = Speaker.vieneuVoice(this)
+                    var line: LinearLayout? = null
+                    for ((k, v) in VieNeuVoice.VOICES.withIndex()) {
+                        if (k % 3 == 0) { line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }; box.addView(line) }
+                        line!!.addView(chip("${v.name}\n${v.note}", v.id == vid, dp(52)) {
+                            prefs().edit().putString("vvoice", v.id).apply(); render(); sample()
+                        }.apply { textSize = 13f })
+                    }
+                    // Hàng cuối thiếu ô: thêm ô trống cho các ô đều cỡ
+                    repeat((3 - VieNeuVoice.VOICES.size % 3) % 3) {
+                        line?.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = dp(6) } })
+                    }
+                }
+                box.addView(TextView(this).apply {
+                    text = "Xoá bộ giọng"; textSize = 13f; setTextColor(0xFF8A97A5.toInt()); setPadding(0, dp(10), 0, 0)
+                    setOnClickListener { VieNeuVoice.delete(this@MainActivity); render() }
+                })
+            }
+            else -> {
+                if (prog == -1) box.addView(text("Tải chưa được, thử lại.", 13f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+                box.addView(button("Tải ${VieNeuVoice.SIZE_MB} MB", Color.WHITE) {
+                    prefs().edit().putString("pack", "vieneu").apply()
+                    VieNeuVoice.download(this) { runOnUiThread { render(); if (VieNeuVoice.installed(this) && Speaker.voice(this) == "local") sample() } }
+                })
+            }
+        }
+        c.addView(box)
     }
 
     private fun geminiBox(c: LinearLayout) {

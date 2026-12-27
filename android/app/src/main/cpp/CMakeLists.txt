@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(vieneu_jni LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# libaudiocpp.so + audiocpp.h do GitHub Actions build từ audio.cpp (xem .github/workflows/android.yml).
+# Thiếu thì bỏ qua: app vẫn chạy, chỉ không có giọng VieNeu.
+set(AUDIOCPP_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libaudiocpp.so")
+if(ANDROID_ABI STREQUAL "arm64-v8a" AND EXISTS "${AUDIOCPP_LIB}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/audiocpp.h")
+    add_library(audiocpp SHARED IMPORTED)
+    set_target_properties(audiocpp PROPERTIES IMPORTED_LOCATION "${AUDIOCPP_LIB}")
+    add_library(vieneu_jni SHARED vieneu_jni.cpp)
+    target_include_directories(vieneu_jni PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    find_library(log-lib log)
+    target_link_libraries(vieneu_jni audiocpp ${log-lib})
+else()
+    message(WARNING "Không có libaudiocpp.so: bỏ qua giọng VieNeu")
+    add_library(vieneu_jni SHARED empty.cpp)
+endif()
