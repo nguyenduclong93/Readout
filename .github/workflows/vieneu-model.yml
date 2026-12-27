@@ -1,0 +1,49 @@
+name: VieNeu model
+# Tạo tệp giọng VieNeu-TTS v3 Turbo Q4_K từ bản BF16 chính chủ (pnnbao-ump, Apache-2.0),
+# chạy thử ra mẫu nghe, rồi đăng lên Releases của repo này để app tải về.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  AUDIOCPP_SHA: cc24933d17b03f8bb52f13457607861e321600b4
+  TAG: vieneu-v3-turbo-q4k-1
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Công cụ
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ffmpeg
+      - name: Lấy audio.cpp (ghim commit)
+        run: |
+          git init -q audio.cpp && cd audio.cpp
+          git remote add origin https://github.com/0xShug0/audio.cpp.git
+          git fetch -q --depth 1 origin "$AUDIOCPP_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1
+      - name: Build audiocpp_gguf + audiocpp_cli (chỉ VieNeu)
+        run: |
+          cmake -S audio.cpp -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=vieneu_v3_turbo -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
+            -DENGINE_BUILD_TESTS=OFF -DENGINE_BUILD_EXAMPLES=OFF -DAUDIOCPP_BUILD_NATIVE_MODEL_MANAGER=OFF -DENGINE_ENABLE_NATIVE_CPU=OFF
+          cmake --build build-host --target audiocpp_gguf audiocpp_cli -j $(nproc)
+      - name: Tải bản BF16 chính chủ và nén Q4_K (giữ codec F16)
+        run: |
+          mkdir -p work
+          curl -fsSL "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/main/gguf/vieneu-v3-turbo-bf16.gguf" -o work/bf16.gguf
+          ./build-host/bin/audiocpp_gguf --input work/bf16.gguf --output work/vieneu-v3-turbo-q4_k.gguf \
+            --type q4_k --keep-type "speech_tokenizer_weights*=f16"
+          ls -l work/
+          sha256sum work/vieneu-v3-turbo-q4_k.gguf | tee work/SHA256.txt
+      - name: Mẫu nghe
+        run: |
+          pip install -q vieneu
+          python3 tools/vieneu_sample.py ./build-host/bin/audiocpp_cli work/vieneu-v3-turbo-q4_k.gguf \
+            android/app/src/main/assets/vieneu/turbo_voices.bin work/mau ngoc_linh,ngoc_huyen,mai_anh,hai_dang,quang_son
+          ls -l work/mau/*.mp3
+      - name: Đăng lên Releases
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Giọng VieNeu v3 Turbo Q4_K" \
+            --notes "Nén từ vieneu-v3-turbo-bf16.gguf của pnnbao-ump (Apache-2.0) bằng audio.cpp $AUDIOCPP_SHA. Mẫu nghe kèm theo."
+          gh release upload "$TAG" work/vieneu-v3-turbo-q4_k.gguf work/SHA256.txt work/mau/*.mp3 --clobber
