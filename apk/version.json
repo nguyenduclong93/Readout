@@ -1,6 +1,6 @@
 {
- "versionCode": 15,
- "versionName": "1.15",
- "sha256": "4e47505208628f3cbc00f468b67639dd646daed2b36166b6b94ac67a876ba555",
- "notes": "Ký hiệu phút cùng cỡ chữ cho rõ"
+ "versionCode": 19,
+ "versionName": "1.19",
+ "sha256": "7a3e3314425685405777cab73360f1c11c65cc93ac5901aabfb3caabd8b4e6a6",
+ "notes": "VieNeu: mã kiểm tra tệp giọng, in kết quả kiểm thử"
 }
