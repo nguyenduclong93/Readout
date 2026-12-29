@@ -322,7 +322,13 @@ class ReaderService : AccessibilityService() {
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
             return
         }
-        if (StoryText.isStoryPage(pageTexts())) { startStory(); return }
+        val texts = pageTexts()
+        if (StoryText.isStoryPage(texts)) { startStory(); return }
+        // Cổng quảng cáo che cả chương (truyenmoi.app): bấm "Bỏ qua, đọc tiếp" rồi xem lại
+        if (texts.any { StoryText.isGate(it) } && dismissAds()) {
+            main.postDelayed({ if (StoryText.isStoryPage(pageTexts())) startStory() else readScreen() }, 900)
+            return
+        }
         readScreen()
     }
 
@@ -389,11 +395,13 @@ class ReaderService : AccessibilityService() {
             story = false; keepScreenOn(false)
             return
         }
+        adTaps = 0
         waitNewChapter(storyTitle, System.currentTimeMillis())
     }
 
     private fun waitNewChapter(old: String, since: Long) {
         if (!story) return
+        if (adTaps < 6 && dismissAds()) adTaps++   // chương mới thường mở kèm cổng/cửa sổ quảng cáo
         val c = StoryText.chapter(pageTexts())
         if (c != null && c.title != old && c.paragraphs.isNotEmpty()) { storyStep(); return }
         if (System.currentTimeMillis() - since > 20_000) {
