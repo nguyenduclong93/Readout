@@ -22,6 +22,8 @@ object Speaker {
 
     /** Gọi khi bắt đầu đọc (true) và khi đọc xong hoặc dừng (false). */
     var onState: ((Boolean) -> Unit)? = null
+    /** Riêng cho màn cài đặt: nút Nghe thử thành Dừng khi đang đọc. */
+    var onUi: ((Boolean) -> Unit)? = null
     var speaking = false; private set
 
     fun rate(ctx: Context): Float = ctx.getSharedPreferences(PREFS, 0).getFloat("rate", 1.25f)
@@ -58,6 +60,7 @@ object Speaker {
         speaking = v
         app?.let { if (v) Stats.begin(it, lastParts) else Stats.end(it) }
         onState?.invoke(v)
+        onUi?.invoke(v)
     }
 
     // ---- Chọn giọng: "google" (trong máy, mặc định) hoặc "gemini" (cần mạng + khoá) ----

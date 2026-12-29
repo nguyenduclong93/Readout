@@ -56,11 +56,19 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra("enable", false) == true && !serviceOn()) {
             intent.removeExtra("enable"); openA11y()
         }
+        Speaker.onUi = { runOnUiThread { render() } }
+        VieNeuVoice.onStatus = { runOnUiThread { render() } }
+        if (Speaker.voice(this) == "local" && Speaker.localPack(this) == "vieneu") VieNeuVoice.preload(this)
         render()
         Thread {
             val i = Updater.fetch()
             if (i != null && i.code > Updater.current(this)) runOnUiThread { update = i; render() }
         }.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Speaker.onUi = null; VieNeuVoice.onStatus = null
     }
 
     private fun doUpdate(i: Updater.Info) {
@@ -214,7 +222,15 @@ class MainActivity : Activity() {
                 sp.addView(chip(name, abs(cur - r) < 0.01f, dp(44)) { Speaker.setRate(this, r); render(); sample() })
             }
             c.addView(sp)
-            c.addView(button("▶  Nghe thử", teal) { sample() })
+            // Đang đọc thì nút thành Dừng, ngay trong app (không phải tìm nút nổi)
+            val label = when {
+                Speaker.speaking && VieNeuVoice.warming -> "Đang nạp giọng…  ■ Dừng"
+                Speaker.speaking -> "■  Dừng đọc thử"
+                else -> "▶  Nghe thử"
+            }
+            c.addView(button(label, if (Speaker.speaking) 0xFFC2410C.toInt() else teal) {
+                if (Speaker.speaking) Speaker.stop() else sample()
+            })
             if (v == "google" && Speaker.ready && !Speaker.viOk) {
                 c.addView(text("Chưa thấy giọng tiếng Việt. Chạm nút dưới để tải giọng Việt của Google.", 13f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(12), 0, 0) })
                 c.addView(button("Cài giọng tiếng Việt", Color.WHITE) {
@@ -277,6 +293,7 @@ class MainActivity : Activity() {
         c.addView(note("Giọng mã nguồn mở, tải một lần rồi đọc không cần mạng, miễn phí mãi. Nên tải qua Wi-Fi."))
         val cur = Speaker.localPack(this)
         if (VieNeuVoice.supported()) vieneuBox(c, cur)
+        else c.addView(text("Giọng VieNeu chưa chạy được trên máy này: ${vn.docto.app.vieneu.VieNeuBridge.error.take(120)}", 12f, 0xFFC2410C.toInt()).apply { setPadding(0, dp(8), 0, 0) })
         for (p in LocalVoice.PACKS) {
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
