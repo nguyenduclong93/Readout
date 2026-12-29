@@ -1,6 +1,6 @@
 {
- "versionCode": 19,
- "versionName": "1.19",
- "sha256": "7a3e3314425685405777cab73360f1c11c65cc93ac5901aabfb3caabd8b4e6a6",
- "notes": "VieNeu: mã kiểm tra tệp giọng, in kết quả kiểm thử"
+ "versionCode": 22,
+ "versionName": "1.22",
+ "sha256": "6cf73b13e326bf12f40d477650168269fe2f43783a2fe30085bc16c0c2e643ea",
+ "notes": "Chế độ truyện: bỏ qua cổng quảng cáo che cả chương (cả khi bắt đầu và khi sang chương)"
 }
