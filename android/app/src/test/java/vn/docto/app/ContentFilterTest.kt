@@ -115,4 +115,19 @@ class ContentFilterTest {
         )
         assertEquals(listOf("Giá vàng", "Tăng mạnh"), ContentFilter.pick(blocks))
     }
+
+    // Facebook trên Fold mở (29/12): cột tab dọc bên trái có nhãn "Reels, Tab 2 trên 6"... Chữ bài là giả.
+    @Test fun boCotTabBenTrai() {
+        val tabs = listOf("Trang chủ, Tab 1 trên 6", "Reels, Tab 2 trên 6", "Bạn bè, Tab 3 trên 6",
+            "Marketplace, tab 4 of 6", "Thông báo, 9 thông báo mới, Tab 5 trên 6", "Menu, Tab 6/6")
+        val b = tabs.mapIndexed { i, t -> Block(t, 30, 200 + i * 120, 150, 300 + i * 120, true) } + listOf(
+            Block("Chuyện quán phở sáng Chủ nhật", 280, 300, 1500, 360, false),
+            Block("Sáng nay hai bố con ngồi ăn sáng ở quán quen đầu ngõ, trời se lạnh và quán đông hơn mọi khi.", 280, 400, 1500, 520, false),
+        )
+        val out = ContentFilter.pick(b)
+        assertTrue(out.any { it.startsWith("Sáng nay hai bố con") })
+        assertTrue(out.none { "tab" in it.lowercase() })
+        // Chỉ có tab (không thấy bài): cũng không đọc nhãn tab
+        assertTrue(ContentFilter.pick(b.take(6)).none { "tab" in it.lowercase() })
+    }
 }
