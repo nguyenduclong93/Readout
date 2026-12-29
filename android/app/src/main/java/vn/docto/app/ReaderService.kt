@@ -26,6 +26,7 @@ import kotlin.math.abs
 class ReaderService : AccessibilityService() {
 
     companion object {
+        @Volatile var lastDump: String = ""
         var instance: ReaderService? = null; private set
         private val COPY_WORDS = setOf("sao chép", "sao chép văn bản", "sao chép tin nhắn", "copy", "copy text", "copy message", "chép")
         private val EXPAND_WORDS = setOf("xem thêm", "see more", "… xem thêm", "... xem thêm", "thêm", "more", "… more")
@@ -482,7 +483,9 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun speakArea(area: Block?) {
-        val parts = ContentFilter.pick(collect(), area)
+        val all = collect()
+        lastDump = dump(all)
+        val parts = ContentFilter.pick(all, area)
         if (parts.isEmpty()) Speaker.speak(listOf("Không thấy nội dung để đọc.")) else Speaker.speak(parts)
     }
 
@@ -544,6 +547,13 @@ class ReaderService : AccessibilityService() {
     }
 
     private var lastLeafClickable = false
+
+    /** Bản ghi các khối chữ của lần đọc gần nhất, để anh chép gửi Claude khi app đọc sai (chỉ giữ trong máy). */
+    private fun dump(b: List<Block>) = buildString {
+        append("app: ").append(appRoots().firstOrNull()?.packageName).append('\n')
+        for (x in b) append("[${x.left},${x.top},${x.right},${x.bottom}${if (x.clickable) ",bấm" else ""}] ")
+            .append(x.text.replace('\n', ' ').take(160)).append('\n')
+    }
 
     /** Đoạn chữ đang được bôi chọn (nếu có). */
     private fun selectedText(): String? {

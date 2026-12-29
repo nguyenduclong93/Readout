@@ -261,6 +261,16 @@ class MainActivity : Activity() {
             ).apply { setPadding(0, dp(8), 0, 0) })
             col.addView(c)
         }
+        // App đọc sai trang nào: chép dữ liệu lần đọc vừa rồi gửi Claude để sửa bộ lọc
+        if (ReaderService.lastDump.isNotBlank()) col.addView(TextView(this).apply {
+            text = "Đọc sai? Chạm để chép dữ liệu lần đọc vừa rồi, rồi dán gửi Claude"
+            textSize = 13f; setTextColor(teal); gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
+            setOnClickListener {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("doc-du-lieu", ReaderService.lastDump))
+                Toast.makeText(this@MainActivity, "Đã chép. Dán vào tin nhắn gửi Claude.", Toast.LENGTH_LONG).show()
+            }
+        })
         col.addView(text("Bản ${packageManager.getPackageInfo(packageName, 0).versionName} · không lưu chữ đã đọc", 12f, 0xFF8A97A5.toInt()).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
         })

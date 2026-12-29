@@ -110,7 +110,12 @@ object ContentFilter {
     }
 
     /** Tách một khối chữ thành các đoạn sạch. Bỏ đoạn rác ở hai đầu chuỗi nối bằng dấu phẩy. */
+    /** Nhãn tab của thanh điều hướng: "Reels, Tab 2 of 6", "Bạn bè, thẻ 3 trên 6", "Thông báo, tab 4/6". */
+    private val TAB = Regex("(?i)(^|[\\s,])(tab|thẻ)\\s*\\d+")
+    fun isTab(raw: String) = raw.length < 120 && TAB.containsMatchIn(raw)
+
     fun clean(raw: String, clickable: Boolean = false): List<String> {
+        if (isTab(raw)) return emptyList()
         val out = ArrayList<String>()
         val pieces = raw.split(SPLIT)
         // Khối đủ dài là bài viết: dòng ngắn bên trong ("Đẹp quá", "Hôm nay, trời mưa") vẫn là nội dung.
@@ -155,12 +160,13 @@ object ContentFilter {
         val strict = pickWith(blocks, area) { b -> clean(b.text, b.clickable) }
         if (strict.isNotEmpty()) return strict
         return pickWith(blocks, area) { b ->
-            b.text.split(SPLIT).map { norm(it) }.filter { it.isNotEmpty() && !isUi(it) && words(it) >= 2 }
+            if (isTab(b.text)) emptyList()
+            else b.text.split(SPLIT).map { norm(it) }.filter { it.isNotEmpty() && !isUi(it) && words(it) >= 2 }
         }
     }
 
     private fun pickWith(blocks: List<Block>, area: Block?, segOf: (Block) -> List<String>): List<String> {
-        val inside = if (area == null) blocks else blocks.filter {
+        val inside = if (area == null) dropRails(blocks) else blocks.filter {
             val cx = (it.left + it.right) / 2
             val cy = (it.top + it.bottom) / 2
             cx in area.left..area.right && cy in area.top..area.bottom
@@ -178,6 +184,21 @@ object ContentFilter {
             if (!inLonger) keep.add(segs[i])
         }
         return keep
+    }
+
+    /**
+     * Bỏ cột/thanh điều hướng ở mép màn (Facebook trên Fold mở: cột nút dọc bên trái; thanh tab trên/dưới):
+     * khối nằm gọn trong 18% mép trái/phải mà ngắn (≤ 6 từ). Không có khối nào khác thì giữ nguyên.
+     */
+    fun dropRails(blocks: List<Block>): List<Block> {
+        if (blocks.isEmpty()) return blocks
+        val w = blocks.maxOf { it.right }.coerceAtLeast(1)
+        val kept = blocks.filter { b ->
+            val narrowLeft = b.right <= w * 0.18 && words(b.text) <= 6
+            val narrowRight = b.left >= w * 0.82 && words(b.text) <= 6
+            !(narrowLeft || narrowRight) && !isTab(b.text)
+        }
+        return if (kept.isEmpty()) blocks else kept
     }
 
     private inline fun List<String>.anyIndexed(p: (Int, String) -> Boolean): Boolean {
