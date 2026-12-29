@@ -7,6 +7,8 @@ package vn.docto.app.vieneu
 class VieNeuBridge {
     companion object {
         @Volatile private var loaded: Boolean? = null
+        /** Lý do không nạp được thư viện (hiện cho người dùng để báo lại). */
+        @Volatile var error: String = ""
 
         fun available(): Boolean {
             loaded?.let { return it }
@@ -17,7 +19,7 @@ class VieNeuBridge {
                     System.loadLibrary("audiocpp")
                     System.loadLibrary("vieneu_jni")
                     true
-                } catch (t: Throwable) { false }
+                } catch (t: Throwable) { error = t.message ?: t.toString(); false }
                 loaded = ok
                 return ok
             }

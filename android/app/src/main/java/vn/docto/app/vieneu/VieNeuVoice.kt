@@ -110,6 +110,19 @@ object VieNeuVoice {
     @Volatile private var gen = 0
     @Volatile private var track: AudioTrack? = null
 
+    /** true từ lúc bấm đọc tới khi phát ra tiếng đầu tiên (nạp giọng + soạn câu đầu). */
+    @Volatile var warming = false; private set
+    /** Gọi khi [warming] đổi, để màn cài đặt hiện "Đang nạp giọng…". */
+    var onStatus: (() -> Unit)? = null
+    private fun setWarming(v: Boolean) { if (warming != v) { warming = v; onStatus?.invoke() } }
+
+    /** Nạp sẵn giọng ở nền (khi mở màn cài đặt) để chạm nghe thử là có tiếng nhanh. */
+    fun preload(c: Context) {
+        if (!installed(c) || bridge.isLoaded || !supported()) return
+        Thread { runCatching { prepare(c.applicationContext) } }.start()
+    }
+
+    @Synchronized
     private fun prepare(c: Context) {
         if (g2p == null) g2p = VietnameseG2P { c.assets.open("vieneu/vi_g2p.tsv") }
         if (voices == null) voices = readVoices(c)
@@ -189,6 +202,7 @@ object VieNeuVoice {
         val list = clauses(parts)
         if (list.isEmpty()) { onDone(); return }
         val q = ArrayBlockingQueue<Pair<Int, ShortArray>>(2)
+        setWarming(true)
         var failAt = -1   // ghi trước khi đưa vào hàng đợi nên luồng phát đọc thấy đúng
         var err = ""
         Thread {
@@ -215,6 +229,7 @@ object VieNeuVoice {
                 at.play()
                 while (my == gen) {
                     val (i, pcm) = q.poll(300, TimeUnit.MILLISECONDS) ?: continue
+                    if (my == gen) setWarming(false)
                     if (i == Int.MAX_VALUE) { Thread.sleep(300); if (my == gen) onDone(); break }
                     if (i < 0) { if (my == gen) onFail(list.subList(maxOf(0, failAt), list.size).toList(), err); break }
                     var off = 0
@@ -233,6 +248,7 @@ object VieNeuVoice {
 
     fun stop() {
         gen++
+        setWarming(false)
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 }
