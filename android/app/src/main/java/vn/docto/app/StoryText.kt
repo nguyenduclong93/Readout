@@ -11,6 +11,18 @@ object StoryText {
         "previous chapter", "next chapter", "danh sách chương", "mục lục", "báo lỗi", "đánh giá")
     val NEXT = setOf("chương sau", "chương tiếp", "chương kế", "next chapter", "sau", "next")
 
+    /** Quảng cáo, mời nâng cấp, hướng dẫn của trang chen giữa chương (truyenmoi.app, 29/12): không đọc. */
+    private val AD = listOf("thành viên pro", "moi pro", "gói pro", "nâng cấp", "affiliate", "shopee", "moicash",
+        "vuốt sang phải", "vuốt sang trái", "bạn thích truyện này", "hãy đánh giá", "tải miễn phí",
+        "bỏ qua, đọc tiếp", "xem bảng giá", "xem sản phẩm", "hoàn tiền", "quảng cáo", "game giải đố")
+    fun isAd(line: String): Boolean {
+        val low = line.lowercase()
+        return line.length < 220 && AD.any { it in low }
+    }
+
+    /** Chữ của nút đóng quảng cáo / bỏ qua cổng quảng cáo: chế độ truyện tự bấm. */
+    val DISMISS = setOf("đóng", "bỏ qua, đọc tiếp", "bỏ qua", "close", "×", "✕")
+
     data class Chapter(val title: String, val paragraphs: List<String>, val complete: Boolean)
 
     fun isStoryPage(texts: List<String>): Boolean =
@@ -34,7 +46,9 @@ object StoryText {
             val low = t[i].lowercase()
             if (low in NAV) { complete = out.isNotEmpty(); if (complete) break else continue }
             if (HEADING.containsMatchIn(t[i]) && t[i].length < 200 && out.isNotEmpty()) { complete = true; break }
-            if (ContentFilter.isUi(t[i])) continue
+            if (ContentFilter.isUi(t[i]) || isAd(t[i])) continue
+            if (out.isEmpty() && (t[i] == t[h] || HEADING.containsMatchIn(t[i]) && t[i].length < 200)) continue   // tiêu đề lặp
+            if (t[i] == "Xem ›" || t[i] == "Xem") continue
             if (out.lastOrNull() == t[i]) continue
             out.add(t[i])
         }

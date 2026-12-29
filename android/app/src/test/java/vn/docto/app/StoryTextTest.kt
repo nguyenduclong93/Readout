@@ -31,4 +31,26 @@ class StoryTextTest {
         assertEquals(2, c.paragraphs.size)
         assertTrue(!c.complete)
     }
+
+    // Bố cục thật của truyenmoi.app (29/12): tiêu đề lặp, cổng quảng cáo, mời nâng cấp Pro. Chữ truyện là giả.
+    private val quangCao = listOf(
+        "TRUYENMOI.APP", "Nâng cấp", "Trang chủ", "Truyện Giả Lập", "Chương 5", "Chương 5",
+        "Từ ngày 31/12/2026, nghe truyện chỉ dành cho thành viên Pro", "Xem ›",
+        "CAMEL CROWN SPORTS Mary Jane - Giày thời trang Affiliate", "Xem sản phẩm trên Shopee", "Xem bảng giá", "Bỏ qua, đọc tiếp",
+        "Bạn có thể vuốt sang phải để quay về chương trước",
+        "Trời vừa hửng sáng, tiếng gà gáy vọng lại từ cuối thôn, khói bếp bay lên lững lờ giữa những mái nhà tranh thấp.",
+        "Người lữ khách dừng chân bên giếng, múc một gáo nước mát rồi ngồi xuống bậc đá, nhìn về phía con đường dài.",
+        "Moi Pro", "Ẩn quảng cáo, nghe truyện không giới hạn và mở khoá toàn bộ quyền lợi cao cấp.", "Nâng cấp Pro",
+        "Bạn thích truyện này?", "Hãy đánh giá truyện này để giúp Moier khác tìm kiếm truyện dễ dàng!",
+        "Đánh giá", "Trước", "Báo lỗi", "Sau", "Purr Go Round", "Xếp mèo vào đúng nhà – game giải đố nhẹ nhàng, miễn phí", "Tải miễn phí",
+    )
+
+    @Test fun boQuaQuangCao() {
+        assertTrue(StoryText.isStoryPage(quangCao))
+        val c = StoryText.chapter(quangCao)!!
+        assertEquals("Chương 5", c.title)
+        assertEquals(2, c.paragraphs.size)
+        assertTrue(c.paragraphs[0].startsWith("Trời vừa hửng sáng"))
+        assertTrue(c.complete)
+    }
 }

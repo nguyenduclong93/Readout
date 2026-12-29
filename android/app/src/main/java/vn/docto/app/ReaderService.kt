@@ -348,7 +348,7 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun startStory() {
-        story = true; storyTitle = ""; storyRead.clear(); stuck = 0
+        story = true; storyTitle = ""; storyRead.clear(); stuck = 0; adTaps = 0
         keepScreenOn(true)
         paint(State.STORY)
         storyStep()
@@ -365,8 +365,10 @@ class ReaderService : AccessibilityService() {
     private fun storyStep() {
         if (!story) return
         storyBusy = true
+        // Quảng cáo che trang (cửa sổ nổi, cổng "Bỏ qua, đọc tiếp"): bấm đóng rồi đọc tiếp
+        if (adTaps < 6 && dismissAds()) { adTaps++; main.postDelayed({ storyStep() }, 800); return }
         val c = StoryText.chapter(pageTexts())
-        if (c != null && c.title != storyTitle) { storyTitle = c.title; storyRead.clear(); stuck = 0 }
+        if (c != null && c.title != storyTitle) { storyTitle = c.title; storyRead.clear(); stuck = 0; adTaps = 0 }
         val fresh = c?.paragraphs?.filter { storyRead.add(it) } ?: emptyList()
         if (c != null && fresh.isNotEmpty()) {
             val parts = if (storyRead.size == fresh.size) listOf(c.title) + fresh else fresh
@@ -401,6 +403,25 @@ class ReaderService : AccessibilityService() {
             return
         }
         main.postDelayed({ waitNewChapter(old, since) }, 600)
+    }
+
+    private var adTaps = 0
+
+    /** Bấm nút đóng quảng cáo / bỏ qua cổng quảng cáo nếu có. Chỉ dùng ở chế độ truyện. */
+    private fun dismissAds(): Boolean {
+        var hit = false
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || hit || depth > 300) return
+            val t = (n.text ?: n.contentDescription)?.toString()?.trim()?.lowercase()
+            if (t != null && t in StoryText.DISMISS && n.isVisibleToUser) {
+                var c: AccessibilityNodeInfo? = n; var k = 0
+                while (c != null && !c.isClickable && k < 3) { c = c.parent; k++ }
+                if (c != null && c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { hit = true; return }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        for (root in appRoots()) { walk(root, 0); if (hit) break }
+        return hit
     }
 
     private fun findNext(): AccessibilityNodeInfo? {
