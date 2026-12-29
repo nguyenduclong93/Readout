@@ -23,6 +23,9 @@ object StoryText {
     /** Chữ của nút đóng quảng cáo / bỏ qua cổng quảng cáo: chế độ truyện tự bấm. */
     val DISMISS = setOf("đóng", "bỏ qua, đọc tiếp", "bỏ qua", "close", "×", "✕")
 
+    /** Dòng của cổng quảng cáo che nội dung chương. */
+    fun isGate(line: String) = line.trim().lowercase() == "bỏ qua, đọc tiếp"
+
     data class Chapter(val title: String, val paragraphs: List<String>, val complete: Boolean)
 
     fun isStoryPage(texts: List<String>): Boolean =
