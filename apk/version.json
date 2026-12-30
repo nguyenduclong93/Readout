@@ -1,6 +1,6 @@
 {
- "versionCode": 27,
- "versionName": "1.27",
- "sha256": "2547fa37e4c90bc6db9dd417b12ce04ae59ffb9b554f58bcb612b9c3467e9561",
- "notes": "Nút nổi to, dày, nền đặc viền trắng (kiểu Wispr Flow)"
+ "versionCode": 30,
+ "versionName": "1.30",
+ "sha256": "fd4c61c96da8ed360f4781f067fe5bf6d328c948ebd6ab5d1806ec993028b029",
+ "notes": "Nút nổi vuông bo góc, biểu tượng nét trắng vẽ bằng vector"
 }
