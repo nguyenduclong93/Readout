@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Dịch vụ trợ năng: hiện nút nổi, lấy chữ trên màn hình khi anh chạm nút, lọc lấy nội dung
@@ -46,6 +47,7 @@ class ReaderService : AccessibilityService() {
         Speaker.onState = { speaking ->
             main.post {
                 paint(if (speaking) State.SPEAKING else if (story) State.STORY else State.IDLE)
+                if (!story) Pin.post(this)
                 // Chế độ truyện: đọc xong phần này thì đọc tiếp / sang chương sau.
                 if (!speaking && story) main.postDelayed({ if (story && !Speaker.speaking && !storyBusy) storyStep() }, 350)
             }
@@ -70,6 +72,8 @@ class ReaderService : AccessibilityService() {
         Speaker.onState = null
         removePicker()
         hideChip()
+        hidePanel()
+        keepScreenOn(false)
         bubble?.let { runCatching { wm.removeView(it) } }
         Pin.clear(this)
         super.onDestroy()
@@ -273,14 +277,12 @@ class ReaderService : AccessibilityService() {
         lp.y = lp.y.coerceIn(dp(24), maxOf(dp(24), h - size - dp(24)))
     }
 
-    /** Hiện/ẩn nút nổi theo lựa chọn ở thông báo ghim. Ẩn thì dừng đọc. */
+    /** Hiện/ẩn nút nổi theo lựa chọn ở thông báo ghim. Đang đọc thì vẫn đọc tiếp. */
     fun applyBubble() {
         main.post {
             if (Pin.shown(this)) {
                 if (bubble == null) showBubble()
             } else {
-                if (story) stopStory()
-                Speaker.stop()
                 removePicker(); hideChip()
                 bubble?.let { runCatching { wm.removeView(it) } }
                 bubble = null
@@ -336,7 +338,10 @@ class ReaderService : AccessibilityService() {
 
     private fun onTap() {
         if (picker != null) { removePicker(); return }
-        if (story) { stopStory(); return }
+        if (panel != null) { hidePanel(); return }
+        if (resuming) { resuming = false; paint(State.IDLE); return }
+        // Đang nghe truyện: chạm nút mở menu (tốc độ, dừng, chỗ đang đọc).
+        if (story) { showPanel(); return }
         if (Speaker.speaking) { Speaker.stop(); return }
         val sel = selectedText()
         if (sel != null) { Speaker.speak(listOf(sel)); return }
@@ -350,7 +355,7 @@ class ReaderService : AccessibilityService() {
         val texts = pageTexts()
         if (StoryText.isStoryPage(texts)) { startStory(); return }
         // Cổng quảng cáo che cả chương (truyenmoi.app): bấm "Bỏ qua, đọc tiếp" rồi xem lại
-        if (texts.any { StoryText.isGate(it) } && dismissAds()) {
+        if (pageTexts(raw = true).any { StoryText.isGate(it) } && dismissAds()) {
             main.postDelayed({ if (StoryText.isStoryPage(pageTexts())) startStory() else readScreen() }, 900)
             return
         }
@@ -360,39 +365,80 @@ class ReaderService : AccessibilityService() {
     // ---------- Chế độ đọc truyện (truyenmoi.app và trang truyện cùng kiểu) ----------
 
     @Volatile private var story = false
+    val storyOn get() = story
     @Volatile private var storyBusy = false
     private var storyTitle = ""
     private val storyRead = HashSet<String>()
     private var stuck = 0
 
-    /** Chữ của cả trang theo thứ tự trong trang, gồm cả phần chưa cuộn tới (trình duyệt vẫn cho đọc). */
-    private fun pageTexts(): List<String> {
-        val out = ArrayList<String>()
-        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+    /**
+     * Chữ của cả trang theo thứ tự trong trang, gồm cả phần chưa cuộn tới (trình duyệt vẫn cho đọc).
+     * Mặc định bỏ cả khung quảng cáo (khung nhỏ có dòng quảng cáo); raw = true thì giữ nguyên.
+     */
+    private fun pageTexts(raw: Boolean = false): List<String> {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int, out: MutableList<String>) {
             if (n == null || depth > 300) return
             val t = n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-            if (t != null && !n.isEditable && !n.isPassword) out.add(t)
-            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+            if (n.childCount == 0) { if (t != null && !n.isEditable && !n.isPassword) out.add(t); return }
+            val sub = ArrayList<String>()
+            if (t != null && !n.isEditable && !n.isPassword) sub.add(t)
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1, sub)
+            if (!raw && StoryText.isAdBox(sub)) return
+            out.addAll(sub)
         }
-        for (root in appRoots()) walk(root, 0)
+        val out = ArrayList<String>()
+        for (root in appRoots()) walk(root, 0, out)
         return out
     }
 
+    /** Địa chỉ trang đang mở trong trình duyệt (ô địa chỉ của Chrome), nếu đọc được. */
+    private fun currentUrl(): String? {
+        var url: String? = null
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || url != null || depth > 40) return
+            val id = n.viewIdResourceName ?: ""
+            if (id.endsWith("id/url_bar") || id.endsWith("id/location_bar_edit_text")) {
+                n.text?.toString()?.trim()?.takeIf { it.contains('.') && !it.contains(' ') }?.let {
+                    url = if (it.startsWith("http")) it else "https://$it"
+                }
+                return
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        for (root in appRoots()) walk(root, 0)
+        return url
+    }
+
+    private val BATCH = 4
+    private var curBatch: List<String> = emptyList()
+    private var lastUrl: String? = null
+
     private fun startStory() {
-        story = true; storyTitle = ""; storyRead.clear(); stuck = 0; adTaps = 0
+        story = true; storyTitle = ""; storyRead.clear(); stuck = 0; adTaps = 0; curBatch = emptyList()
         keepScreenOn(true)
         paint(State.STORY)
+        Pin.post(this)
         storyStep()
     }
 
     private fun stopStory() {
-        story = false; storyBusy = false
+        story = false; storyBusy = false; resuming = false; curBatch = emptyList()
         keepScreenOn(false)
         Speaker.stop()
         paint(State.IDLE)
+        Pin.post(this)
     }
 
-    /** Một bước: đọc đoạn chưa đọc; hết chương thì bấm "Chương sau" và chờ chương mới. */
+    /** Tốc độ mới: đọc lại từ đầu nhóm đoạn đang đọc với tốc độ mới. */
+    fun changeRate(r: Float) {
+        Speaker.setRate(this, r)
+        if (story && Speaker.speaking) {
+            storyRead.removeAll(curBatch.toSet()); curBatch = emptyList()
+            Speaker.stop()   // onState(false) → storyStep đọc lại nhóm đoạn
+        }
+    }
+
+    /** Một bước: đọc vài đoạn chưa đọc; hết chương thì bấm "Chương sau" và chờ chương mới. */
     private fun storyStep() {
         if (!story) return
         storyBusy = true
@@ -400,11 +446,16 @@ class ReaderService : AccessibilityService() {
         if (adTaps < 6 && dismissAds()) { adTaps++; main.postDelayed({ storyStep() }, 800); return }
         val c = StoryText.chapter(pageTexts())
         if (c != null && c.title != storyTitle) { storyTitle = c.title; storyRead.clear(); stuck = 0; adTaps = 0 }
-        val fresh = c?.paragraphs?.filter { storyRead.add(it) } ?: emptyList()
+        currentUrl()?.let { lastUrl = it }
+        val fresh = c?.paragraphs?.filter { it !in storyRead } ?: emptyList()
         if (c != null && fresh.isNotEmpty()) {
-            val parts = if (storyRead.size == fresh.size) listOf(c.title) + fresh else fresh
+            // Đọc từng nhóm 4 đoạn để nhớ chỗ đang đọc sát hơn và đổi tốc độ được ngay.
+            val batch = fresh.take(BATCH)
+            val first = storyRead.isEmpty()
+            storyRead.addAll(batch); curBatch = batch
+            StoryPos.save(this, lastUrl, c.title, c.paragraphs.indexOf(batch.first()).coerceAtLeast(0))
             storyBusy = false
-            Speaker.speak(parts)
+            Speaker.speak(if (first) listOf(c.title) + batch else batch)
             return
         }
         // Trang chưa cho thấy hết chương: cuộn xuống để trình duyệt nạp tiếp.
@@ -414,28 +465,88 @@ class ReaderService : AccessibilityService() {
             return
         }
         val next = findNext()
-        if (next == null || !next.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        val clicked = next != null && next.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (!clicked) {
+            // Không bấm được nút: thử mở thẳng địa chỉ chương sau.
+            val nu = lastUrl?.let { StoryText.nextUrl(it) }
+            if (nu != null) { openInChrome(nu); adTaps = 0; waitNewChapter(storyTitle, System.currentTimeMillis(), true); return }
             storyBusy = false
             Speaker.speak(listOf("Hết chương, không thấy nút chương sau."))
-            story = false; keepScreenOn(false)
+            story = false; keepScreenOn(false); paint(State.IDLE); Pin.post(this)
             return
         }
         adTaps = 0
-        waitNewChapter(storyTitle, System.currentTimeMillis())
+        waitNewChapter(storyTitle, System.currentTimeMillis(), false)
     }
 
-    private fun waitNewChapter(old: String, since: Long) {
+    private fun waitNewChapter(old: String, since: Long, triedUrl: Boolean) {
         if (!story) return
         if (adTaps < 6 && dismissAds()) adTaps++   // chương mới thường mở kèm cổng/cửa sổ quảng cáo
         val c = StoryText.chapter(pageTexts())
         if (c != null && c.title != old && c.paragraphs.isNotEmpty()) { storyStep(); return }
-        if (System.currentTimeMillis() - since > 20_000) {
+        val waited = System.currentTimeMillis() - since
+        // Bấm "Sau" 8 giây vẫn chưa sang chương: mở thẳng địa chỉ chương sau.
+        if (!triedUrl && waited > 8_000) {
+            val nu = lastUrl?.let { StoryText.nextUrl(it) }
+            if (nu != null) { openInChrome(nu); main.postDelayed({ waitNewChapter(old, System.currentTimeMillis(), true) }, 1500); return }
+        }
+        if (waited > 20_000) {
             storyBusy = false
-            Speaker.speak(listOf("Chương sau chưa tải được, đã dừng."))
-            story = false; keepScreenOn(false)
+            Speaker.speak(listOf("Chương sau chưa tải được, đã dừng. Chạm Đọc tiếp ở thông báo để thử lại."))
+            story = false; keepScreenOn(false); paint(State.IDLE); Pin.post(this)
             return
         }
-        main.postDelayed({ waitNewChapter(old, since) }, 600)
+        main.postDelayed({ waitNewChapter(old, since, triedUrl) }, 600)
+    }
+
+    /** Mở địa chỉ trong Chrome, dùng lại đúng thẻ app đã mở trước đó (không mở thẻ mới mỗi lần). */
+    private fun openInChrome(url: String) {
+        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val chrome = Intent(i).setPackage("com.android.chrome")
+        runCatching { startActivity(chrome) }.onFailure { runCatching { startActivity(i) } }
+    }
+
+    /** Đọc tiếp truyện đang dở: mở lại chương đã lưu trong Chrome, bỏ qua các đoạn đã nghe. */
+    @Volatile private var resuming = false
+
+    fun resumeStory() {
+        hidePanel()
+        val pos = StoryPos.load(this)
+        if (pos == null) { readStoryOrScreen(); return }
+        if (story) stopStory()
+        val here = StoryText.chapter(pageTexts())
+        if (here == null || here.title != pos.title) {
+            if (pos.url == null) { Speaker.speak(listOf("Mở lại trang ${pos.title} rồi chạm Đọc tiếp.")); return }
+            openInChrome(pos.url)
+        }
+        paint(State.STORY); resuming = true
+        waitResume(pos, System.currentTimeMillis())
+    }
+
+    private fun waitResume(pos: StoryPos.Pos, since: Long) {
+        if (!resuming) return
+        if (adTaps < 6 && dismissAds()) adTaps++
+        val c = StoryText.chapter(pageTexts())
+        val waited = System.currentTimeMillis() - since
+        if (c != null && c.paragraphs.isNotEmpty() && (c.title == pos.title || waited > 8_000)) {
+            resuming = false
+            story = true; stuck = 0; adTaps = 0; curBatch = emptyList()
+            storyTitle = c.title; storyRead.clear()
+            if (c.title == pos.title) storyRead.addAll(c.paragraphs.take(pos.index))
+            keepScreenOn(true); paint(State.STORY); Pin.post(this)
+            storyStep()
+            return
+        }
+        if (waited > 25_000) { resuming = false; paint(State.IDLE); Speaker.speak(listOf("Không mở lại được chương đang đọc.")); return }
+        main.postDelayed({ waitResume(pos, since) }, 700)
+    }
+
+    /** Trang truyện thì đọc kiểu truyện, không thì đọc màn hình (nút Đọc ở thông báo và menu). */
+    fun readStoryOrScreen() {
+        val texts = pageTexts()
+        if (StoryText.isStoryPage(texts)) startStory() else readScreen()
     }
 
     private var adTaps = 0
@@ -490,11 +601,125 @@ class ReaderService : AccessibilityService() {
     }
 
     /** Giữ màn hình sáng khi đang nghe truyện (trình duyệt chỉ chuyển chương được khi màn còn sáng). */
+    private var keeper: View? = null
     private fun keepScreenOn(on: Boolean) {
-        val b = bubble ?: return; val lp = bubbleLp ?: return
-        lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            else lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
-        runCatching { wm.updateViewLayout(b, lp) }
+        // Ô 1 điểm ảnh trong suốt giữ màn sáng, kể cả khi anh ẩn nút nổi.
+        if (on && keeper == null) {
+            val v = View(this)
+            val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START }
+            runCatching { wm.addView(v, lp); keeper = v }
+        } else if (!on) {
+            keeper?.let { runCatching { wm.removeView(it) } }; keeper = null
+        }
+    }
+
+    // ---------- Menu nổi (chạm thông báo, hoặc chạm nút khi đang nghe truyện) ----------
+
+    private var panel: View? = null
+
+    fun showPanel() { main.post { buildPanel() } }
+
+    fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
+
+    /** Lệnh từ thông báo ghim. Đóng thanh thông báo trước rồi mới làm. */
+    fun command(cmd: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        main.postDelayed({
+            when (cmd) {
+                Pin.MENU -> buildPanel()
+                Pin.READ -> { hidePanel(); if (story) stopStory(); readStoryOrScreen() }
+                Pin.RESUME -> resumeStory()
+                Pin.STOP -> { hidePanel(); if (story) stopStory() else Speaker.stop(); resuming = false; paint(State.IDLE); Pin.post(this) }
+            }
+        }, 450)
+    }
+
+    private fun buildPanel() {
+        hidePanel()
+        val w = resources.displayMetrics.widthPixels
+        val ink = Ui.INK; val mute = Ui.MUTE
+        fun tv(t: CharSequence, sp: Float, wt: Int, color: Int) = TextView(this).apply {
+            text = t; textSize = sp; typeface = Ui.font(this@ReaderService, wt); setTextColor(color)
+        }
+        fun pill(t: String, bg: Int, fg: Int, onClick: () -> Unit) = tv(t, 16f, 600, fg).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(54)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(bg) }
+            setOnClickListener { onClick() }
+        }
+        val lpRow = { top: Int -> android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) } }
+
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(20))
+            background = GradientDrawable().apply { cornerRadius = dp(26).toFloat(); setColor(Color.WHITE) }
+            elevation = dp(16).toFloat()
+            isClickable = true
+        }
+        val pos = StoryPos.load(this)
+        val status = when {
+            story -> "Đang nghe truyện · $storyTitle"
+            resuming -> "Đang mở lại chương đang đọc…"
+            Speaker.speaking -> "Đang đọc"
+            else -> "Chọn việc cần đọc"
+        }
+        card.addView(tv("Đọc", 22f, 700, ink))
+        card.addView(tv(status, 14f, 500, mute), lpRow(2))
+
+        if (story || Speaker.speaking || resuming) {
+            card.addView(pill("■  Dừng đọc", 0xFFE0803A.toInt(), Color.WHITE) { command(Pin.STOP) }, lpRow(16))
+        } else {
+            if (pos != null) {
+                card.addView(pill("▶  Đọc tiếp: ${pos.title.take(40)}" + (if (pos.index > 0) " · đoạn ${pos.index + 1}" else ""),
+                    Ui.TEAL, Color.WHITE) { hidePanel(); resumeStory() }, lpRow(16))
+            }
+            card.addView(pill("Đọc trang đang mở", 0xFFEAF0F5.toInt(), ink) { hidePanel(); readStoryOrScreen() },
+                lpRow(if (pos != null) 10 else 16))
+        }
+
+        // Tốc độ: chỉnh ngay, đang nghe truyện thì đọc lại nhóm đoạn hiện tại với tốc độ mới.
+        val speedRow = android.widget.LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val value = tv("", 20f, 700, ink).apply { gravity = Gravity.CENTER }
+        fun show() { value.text = String.format(java.util.Locale.US, "%.2f", Speaker.rate(this@ReaderService)).trimEnd('0').trimEnd('.').replace('.', ',') + "×" }
+        show()
+        fun step(d: Float) {
+            val r = ((Speaker.rate(this) + d) * 20).roundToInt() / 20f
+            changeRate(r.coerceIn(0.6f, 2.5f)); show()
+        }
+        val minus = pill("−", 0xFFEAF0F5.toInt(), ink) { step(-0.1f) }.apply { textSize = 24f }
+        val plus = pill("+", 0xFFEAF0F5.toInt(), ink) { step(0.1f) }.apply { textSize = 24f }
+        speedRow.addView(tv("Tốc độ", 16f, 600, ink), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        speedRow.addView(minus, android.widget.LinearLayout.LayoutParams(dp(64), dp(54)))
+        speedRow.addView(value, android.widget.LinearLayout.LayoutParams(dp(84), -2))
+        speedRow.addView(plus, android.widget.LinearLayout.LayoutParams(dp(64), dp(54)))
+        card.addView(speedRow, lpRow(18))
+
+        val foot = android.widget.LinearLayout(this)
+        val on = Pin.shown(this)
+        foot.addView(tv(if (on) "Ẩn nút nổi" else "Hiện nút nổi", 15f, 600, Ui.TEAL).apply {
+            setPadding(0, dp(12), dp(12), dp(4))
+            setOnClickListener { hidePanel(); Pin.setShown(this@ReaderService, !on); applyBubble() }
+        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        foot.addView(tv("Đóng", 15f, 600, mute).apply {
+            setPadding(dp(12), dp(12), 0, dp(4)); setOnClickListener { hidePanel() }
+        })
+        card.addView(foot, lpRow(10))
+
+        val scrim = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(0x66000000)
+            setOnClickListener { hidePanel() }
+        }
+        val cw = minOf(w - dp(24), dp(440))
+        scrim.addView(card, android.widget.FrameLayout.LayoutParams(cw, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(28)
+        })
+        val lp = WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT)
+        runCatching { wm.addView(scrim, lp); panel = scrim }
     }
 
     // ---------- Đọc ----------

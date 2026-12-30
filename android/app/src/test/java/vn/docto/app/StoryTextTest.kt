@@ -2,6 +2,7 @@ package vn.docto.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 // Dữ liệu giả, dựng theo bố cục trang chương truyện.
@@ -52,5 +53,19 @@ class StoryTextTest {
         assertEquals(2, c.paragraphs.size)
         assertTrue(c.paragraphs[0].startsWith("Trời vừa hửng sáng"))
         assertTrue(c.complete)
+    }
+
+    @Test fun khungQuangCao() {
+        // Khung sản phẩm: tên hàng + giá + nút, chỉ một dòng có chữ quảng cáo → bỏ cả khung.
+        assertTrue(StoryText.isAdBox(listOf("Được tài trợ", "Nồi chiên không dầu 6L", "1.290.000đ", "Mua ngay")))
+        // Khung nội dung chương không bị coi là quảng cáo.
+        assertFalse(StoryText.isAdBox(listOf("Chương 5: Gặp lại", "Hắn đứng lặng hồi lâu.")))
+        assertFalse(StoryText.isAdBox(listOf("Hắn mỉm cười.", "x".repeat(400) + " quảng cáo")))
+    }
+
+    @Test fun diaChiChuongSau() {
+        assertEquals("https://truyenmoi.app/truyen/abc/chuong-13", StoryText.nextUrl("https://truyenmoi.app/truyen/abc/chuong-12"))
+        assertEquals("https://x.vn/t/chuong-100?ref=1", StoryText.nextUrl("https://x.vn/t/chuong-99?ref=1"))
+        assertEquals(null, StoryText.nextUrl("https://truyenmoi.app/truyen/abc"))
     }
 }
