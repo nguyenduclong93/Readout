@@ -1,6 +1,6 @@
 {
- "versionCode": 22,
- "versionName": "1.22",
- "sha256": "6cf73b13e326bf12f40d477650168269fe2f43783a2fe30085bc16c0c2e643ea",
- "notes": "Chế độ truyện: bỏ qua cổng quảng cáo che cả chương (cả khi bắt đầu và khi sang chương)"
+ "versionCode": 27,
+ "versionName": "1.27",
+ "sha256": "2547fa37e4c90bc6db9dd417b12ce04ae59ffb9b554f58bcb612b9c3467e9561",
+ "notes": "Nút nổi to, dày, nền đặc viền trắng (kiểu Wispr Flow)"
 }
