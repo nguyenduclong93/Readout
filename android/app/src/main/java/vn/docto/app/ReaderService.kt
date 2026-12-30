@@ -50,12 +50,14 @@ class ReaderService : AccessibilityService() {
                 if (!speaking && story) main.postDelayed({ if (story && !Speaker.speaking && !storyBusy) storyStep() }, 350)
             }
         }
-        showBubble()
+        if (Pin.shown(this)) showBubble()
+        Pin.post(this)
         Guard.clear(this)
         Updater.checkDaily(this)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        Pin.clear(this)
         // Quyền trợ năng vừa bị tắt: báo ngay để bật lại.
         Guard.warn(this)
         return super.onUnbind(intent)
@@ -69,6 +71,7 @@ class ReaderService : AccessibilityService() {
         removePicker()
         hideChip()
         bubble?.let { runCatching { wm.removeView(it) } }
+        Pin.clear(this)
         super.onDestroy()
     }
 
@@ -269,10 +272,27 @@ class ReaderService : AccessibilityService() {
         lp.y = lp.y.coerceIn(dp(24), maxOf(dp(24), h - size - dp(24)))
     }
 
+    /** Hiện/ẩn nút nổi theo lựa chọn ở thông báo ghim. Ẩn thì dừng đọc. */
+    fun applyBubble() {
+        main.post {
+            if (Pin.shown(this)) {
+                if (bubble == null) showBubble()
+            } else {
+                if (story) stopStory()
+                Speaker.stop()
+                removePicker(); hideChip()
+                bubble?.let { runCatching { wm.removeView(it) } }
+                bubble = null
+            }
+            Pin.post(this)
+        }
+    }
+
     /** Đưa nút về chỗ mặc định (nút "Hiện lại nút nổi" trong app). */
     fun resetBubble() {
         main.post {
-            getSharedPreferences("doc", 0).edit().remove("bx").remove("by").apply()
+            getSharedPreferences("doc", 0).edit().remove("bx").remove("by").putBoolean("bubble_on", true).apply()
+            Pin.post(this)
             bubble?.let { runCatching { wm.removeView(it) } }
             bubble = null
             showBubble()
