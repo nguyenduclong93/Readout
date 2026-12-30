@@ -204,6 +204,7 @@ class ReaderService : AccessibilityService() {
     // ---------- Nút nổi ----------
 
     private enum class State { IDLE, SPEAKING, PICK, STORY }
+    private val BUBBLE = 64
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -212,12 +213,12 @@ class ReaderService : AccessibilityService() {
         val prefs = getSharedPreferences("doc", 0)
         val b = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 20f
+            textSize = 26f
             setTextColor(Color.WHITE)
-            elevation = dp(6).toFloat()
+            elevation = dp(10).toFloat()
             contentDescription = "Đọc to"
         }
-        val size = dp(52)
+        val size = dp(BUBBLE)
         val lp = WindowManager.LayoutParams(
             size, size,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -226,7 +227,7 @@ class ReaderService : AccessibilityService() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.getInt("bx", resources.displayMetrics.widthPixels - size - dp(4))
-            y = prefs.getInt("by", resources.displayMetrics.heightPixels * 3 / 5)
+            y = prefs.getInt("by", resources.displayMetrics.heightPixels * 35 / 100)
         }
         clamp(lp, size)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
@@ -304,7 +305,7 @@ class ReaderService : AccessibilityService() {
         // Gập/mở máy hoặc xoay màn: đặt lại nút vào trong màn hình mới.
         main.postDelayed({
             val b = bubble ?: return@postDelayed; val lp = bubbleLp ?: return@postDelayed
-            clamp(lp, dp(52))
+            clamp(lp, dp(BUBBLE))
             runCatching { wm.updateViewLayout(b, lp) }
         }, 300)
     }
@@ -321,12 +322,15 @@ class ReaderService : AccessibilityService() {
     private fun paint(s: State) {
         val b = bubble ?: return
         val (bg, icon) = when (s) {
-            State.IDLE -> 0xCC0F2A44.toInt() to "🔊"
-            State.SPEAKING -> 0xEE1F9D8A.toInt() to "■"
-            State.PICK -> 0xEEE0803A.toInt() to "☝"
-            State.STORY -> 0xEE6D4AC2.toInt() to "📖"
+            State.IDLE -> 0xFF111418.toInt() to "🔊"
+            State.SPEAKING -> 0xFF1F9D8A.toInt() to "■"
+            State.PICK -> 0xFFE0803A.toInt() to "☝"
+            State.STORY -> 0xFF6D4AC2.toInt() to "📖"
         }
-        b.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
+        // Nút to, dày, đặc màu (kiểu nút nổi Wispr Flow): nền đặc + viền trắng dày.
+        b.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL; setColor(bg); setStroke(dp(3), 0xF2FFFFFF.toInt())
+        }
         b.text = icon
     }
 
