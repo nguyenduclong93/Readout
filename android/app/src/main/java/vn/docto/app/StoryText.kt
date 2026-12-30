@@ -14,10 +14,31 @@ object StoryText {
     /** Quảng cáo, mời nâng cấp, hướng dẫn của trang chen giữa chương (truyenmoi.app, 29/12): không đọc. */
     private val AD = listOf("thành viên pro", "moi pro", "gói pro", "nâng cấp", "affiliate", "shopee", "moicash",
         "vuốt sang phải", "vuốt sang trái", "bạn thích truyện này", "hãy đánh giá", "tải miễn phí",
-        "bỏ qua, đọc tiếp", "xem bảng giá", "xem sản phẩm", "hoàn tiền", "quảng cáo", "game giải đố")
+        "bỏ qua, đọc tiếp", "xem bảng giá", "xem sản phẩm", "hoàn tiền", "quảng cáo", "game giải đố",
+        "được tài trợ", "sponsored", "advertisement", "adchoices", "ad choices", "mua ngay", "cài đặt ngay",
+        "tải ngay", "install now", "shop now", "lazada", "tiktok shop", "flash sale", "voucher", "mã giảm")
     fun isAd(line: String): Boolean {
         val low = line.lowercase()
         return line.length < 220 && AD.any { it in low }
+    }
+
+    /**
+     * Ô quảng cáo là một khung riêng (ảnh + tên sản phẩm + nút): cả khung nhỏ có một dòng quảng cáo
+     * thì bỏ cả khung, kể cả các dòng không có chữ "quảng cáo" (tên hàng, giá).
+     */
+    fun isAdBox(lines: List<String>): Boolean {
+        if (lines.isEmpty()) return false
+        val total = lines.sumOf { it.length }
+        return total < 600 && lines.none { it.length > 300 } && lines.any { isAd(it) } &&
+            lines.none { HEADING.containsMatchIn(it.trim()) && it.length < 200 }
+    }
+
+    private val CHAP_URL = Regex("(chuong-)(\\d+)")
+    /** Địa chỉ chương sau đoán từ địa chỉ chương này (…/chuong-12 → …/chuong-13). */
+    fun nextUrl(url: String): String? {
+        val m = CHAP_URL.findAll(url).lastOrNull() ?: return null
+        val n = m.groupValues[2].toInt() + 1
+        return url.substring(0, m.range.first) + "chuong-" + n + url.substring(m.range.last + 1)
     }
 
     /** Chữ của nút đóng quảng cáo / bỏ qua cổng quảng cáo: chế độ truyện tự bấm. */
