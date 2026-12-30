@@ -220,6 +220,11 @@ class ReaderService : AccessibilityService() {
             textSize = 26f
             setTextColor(Color.WHITE)
             elevation = dp(10).toFloat()
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, v.width * 0.32f)
+                }
+            }
             contentDescription = "Đọc to"
         }
         val size = dp(BUBBLE)
@@ -323,17 +328,25 @@ class ReaderService : AccessibilityService() {
 
     private fun paint(s: State) {
         val b = bubble ?: return
+        // Ô vuông bo góc (squircle) nền đặc, biểu tượng vẽ nét trắng (kiểu nút nổi Wispr Flow).
         val (bg, icon) = when (s) {
-            State.IDLE -> 0xFF111418.toInt() to "🔊"
-            State.SPEAKING -> 0xFF1F9D8A.toInt() to "■"
-            State.PICK -> 0xFFE0803A.toInt() to "☝"
-            State.STORY -> 0xFF6D4AC2.toInt() to "📖"
+            State.IDLE -> 0xFF15181D.toInt() to R.drawable.ic_wave
+            State.SPEAKING -> 0xFF1F9D8A.toInt() to R.drawable.ic_stop
+            State.PICK -> 0xFFE0803A.toInt() to 0
+            State.STORY -> 0xFF6D4AC2.toInt() to R.drawable.ic_book
         }
-        // Nút to, dày, đặc màu (kiểu nút nổi Wispr Flow): nền đặc + viền trắng dày.
-        b.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL; setColor(bg); setStroke(dp(3), 0xF2FFFFFF.toInt())
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(BUBBLE).toFloat() * 0.32f; setColor(bg)
+            setStroke(dp(1) + dp(1) / 2, 0x33FFFFFF)
         }
-        b.text = icon
+        if (icon == 0) {
+            b.background = shape; b.text = "☝"
+        } else {
+            val ic = getDrawable(icon)!!
+            val pad = dp(BUBBLE) * 27 / 100
+            b.background = android.graphics.drawable.LayerDrawable(arrayOf(shape, ic)).apply { setLayerInset(1, pad, pad, pad, pad) }
+            b.text = ""
+        }
     }
 
     private fun onTap() {
