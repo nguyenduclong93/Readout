@@ -9,6 +9,9 @@ object StoryText {
     private val HEADING = Regex("^(chương|chapter)\\s*\\d+", RegexOption.IGNORE_CASE)
     private val NAV = setOf("chương trước", "chương sau", "trước", "sau", "chương tiếp", "chương kế",
         "previous chapter", "next chapter", "danh sách chương", "mục lục", "báo lỗi", "đánh giá")
+    /** Bỏ mũi tên, ký hiệu ở hai đầu: "Sau ›", "Chương sau →", "« Trước". */
+    fun norm(t: String) = t.lowercase().trim().trim { !it.isLetterOrDigit() }.trim()
+    fun isNext(t: String) = norm(t) in NEXT
     val NEXT = setOf("chương sau", "chương tiếp", "chương kế", "next chapter", "sau", "next")
 
     /** Quảng cáo, mời nâng cấp, hướng dẫn của trang chen giữa chương (truyenmoi.app, 29/12): không đọc. */
@@ -51,7 +54,7 @@ object StoryText {
 
     fun isStoryPage(texts: List<String>): Boolean =
         texts.any { HEADING.containsMatchIn(it.trim()) && it.length < 200 } &&
-            texts.any { it.trim().lowercase() in NEXT }
+            texts.any { isNext(it) }
 
     fun chapter(texts: List<String>): Chapter? {
         val t = texts.map { it.replace('\u00A0', ' ').trim() }
@@ -67,7 +70,7 @@ object StoryText {
         val out = ArrayList<String>()
         var complete = false
         for (i in h + 1 until t.size) {
-            val low = t[i].lowercase()
+            val low = norm(t[i])
             if (low in NAV) { complete = out.isNotEmpty(); if (complete) break else continue }
             if (HEADING.containsMatchIn(t[i]) && t[i].length < 200 && out.isNotEmpty()) { complete = true; break }
             if (ContentFilter.isUi(t[i]) || isAd(t[i])) continue
