@@ -574,8 +574,8 @@ class ReaderService : AccessibilityService() {
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
             if (n == null || depth > 300) return
             val t = (n.text ?: n.contentDescription)?.toString()?.trim()?.lowercase()
-            if (t != null && t in StoryText.NEXT) {
-                val rank = if (t == "chương sau") 0 else 1
+            if (t != null && StoryText.isNext(t)) {
+                val rank = if (StoryText.norm(t) == "chương sau") 0 else 1
                 var c: AccessibilityNodeInfo? = n; var k = 0
                 while (c != null && !c.isClickable && k < 4) { c = c.parent; k++ }
                 // Lấy nút ở cuối trang (lần gặp sau cùng) vì nằm ngay dưới nội dung.

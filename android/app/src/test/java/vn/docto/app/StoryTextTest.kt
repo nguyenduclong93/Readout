@@ -68,4 +68,10 @@ class StoryTextTest {
         assertEquals("https://x.vn/t/chuong-100?ref=1", StoryText.nextUrl("https://x.vn/t/chuong-99?ref=1"))
         assertEquals(null, StoryText.nextUrl("https://truyenmoi.app/truyen/abc"))
     }
+
+    @Test fun nutSauCoMuiTen() {
+        assertTrue(StoryText.isNext("Sau ›"))
+        assertTrue(StoryText.isNext("Chương sau →"))
+        assertFalse(StoryText.isNext("« Trước"))
+    }
 }
